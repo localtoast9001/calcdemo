@@ -3,8 +3,168 @@
  * @file main.cpp
  * Main entry point for the application.
  */
+#include "calcdemo.hpp"
+#include <iostream>
+#include <fstream>
+#include <sstream>
+
+using namespace calc;
+using namespace std;
+
+class expression_printer : public expression_visitor
+{
+public:
+    expression_printer(ostream& os)
+    : expression_visitor(), _os(os), _indent(0)
+    {
+    }
+
+    virtual void visit_add(const add_expression& expr) override
+    {
+        _os << indent() << (expr.op() == add_operator::ADD_OPERATOR_ADD ? '+' : '-') << endl;
+        _indent++;
+        visit(*expr.left());
+        visit(*expr.right());
+        _indent--;
+    }
+
+    virtual void visit_mul(const mul_expression& expr) override
+    {
+        char op_char = '?';
+        switch(expr.op())
+        {
+            case mul_operator::MUL_OPERATOR_DIV:
+                op_char = '/';
+                break;
+            case mul_operator::MUL_OPERATOR_MOD:
+                op_char = '%';
+                break;
+            case mul_operator::MUL_OPERATOR_MUL:
+                op_char = '*';
+                break;
+        }
+
+        _os << indent() << op_char << endl;
+        _indent++;
+        visit(*expr.left());
+        visit(*expr.right());
+        _indent--;
+    }
+
+    virtual void visit_unary(const unary_expression& expr) override
+    {
+        char op_char = expr.op() == unary_operator:: UNARY_OPERATOR_PLUS ? '+' : '-';
+        _os << indent() << op_char << endl;
+        _indent++;
+        visit(*expr.operand());
+        _indent--;
+    }
+
+    virtual void visit_call(const call_expression& expr) override
+    {
+        _os << indent() << expr.function_name() << endl;
+        _indent++;
+        for (auto& arg : expr.args())
+        {
+            visit(*arg);
+        }
+
+        _indent--;
+    }
+
+    virtual void visit_literal(const literal_expression& expr) override
+    {
+        _os << indent() << expr.value() << endl;
+    }
+    
+    virtual void visit_index(const index_expression& expr) override
+    {
+        _os << indent() << "index" << endl;
+        _indent++;
+        _os << indent() << "matrix" << endl;
+        _indent++;
+        visit(*expr.matrix());
+        _indent--;
+        _os << indent() << "indices" << endl;
+        _indent++;
+        for (auto& index : expr.indices())
+        {
+            visit(*index);
+        }
+
+        _indent--;
+        _indent--;
+    }
+
+    virtual void visit_matrix(const matrix_expression& expr) override
+    {
+        int row_count = expr.rows().size();
+        int col_count = row_count > 0 ? expr.rows().begin()->size() : 0;
+        _os << indent() << row_count << 'x' << col_count << endl;
+        _indent++;
+        int row_index = 0;
+        for (auto& row : expr.rows())
+        {
+            _os << indent() << row_index++ << endl;
+            _indent++;
+            for (auto& element : row)
+            {
+                visit(*element);
+            }
+
+            _indent--;
+        }
+
+        _indent--;
+    }
+
+private:
+    ostream& _os;
+    int _indent;
+
+    string indent() const
+    {
+        return string(_indent, ' ');
+    }
+};
+
+bool run(const string& line);
 
 int main(int argc, const char* argv[])
 {
+    while (true)
+    {
+        string line;
+        getline(cin, line);
+        if (line == "q")
+        {
+            break;
+        }
+
+        if (!run(line))
+        {
+            return 1;
+        }
+    }
+
     return 0;
+}
+
+bool run(const string& line)
+{
+    stringstream ss(line);
+    token_reader reader(ss);
+    parser p(reader);
+
+    auto root = p.parse();
+    if (!root)
+    {
+        cerr << "Failed to parse." << endl;
+        return false;
+    }
+
+    cout << "Parsed!" << endl;
+    expression_printer printer(cout);
+    printer.visit(*root);
+    return true;
 }

@@ -1,6 +1,19 @@
 # CALCDEMO
 An LLVM front-end that does calculator functions with matrices.
 
+# Building with Clang
+
+Configure and build with the Clang preset:
+
+```sh
+cmake --preset clang
+cmake --build --preset clang
+```
+
+This builds the Debug configuration with debug symbols. It requires CMake 3.21
+or newer and Clang (`clang++`) on `PATH`. Direct single-configuration CMake
+builds also default to Debug; set `CMAKE_BUILD_TYPE` to select another build type.
+
 # Syntax
 
 Input text is UTF-8. Whitespace is `\r`, `\n`, ` `, `\t`. Identifiers are sequences of [_A-Za-z][_A-Za-z0-9]*.  
