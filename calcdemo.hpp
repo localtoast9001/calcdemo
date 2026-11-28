@@ -451,6 +451,8 @@ namespace calc
 
         void declare_externs();
     private:
+        static const char* UnaryExternFunctionNames[];
+
         llvm::LLVMContext& _context;
         llvm::Module& _module;
         llvm::IRBuilder<>& _builder;
@@ -471,7 +473,7 @@ namespace calc
 
         static llvm::Expected<std::unique_ptr<calc_jit>> create();
 
-        const llvm::Triple& target_tripple() const
+        const llvm::Triple& target_triple() const
         { 
             return _es->getTargetTriple(); 
         }
@@ -501,6 +503,18 @@ namespace calc
 
         llvm::orc::JITDylib &_main_jd;
     };
+}
+
+#ifdef _WIN32
+#define DLLEXPORT __declspec(dllexport)
+#else
+#define DLLEXPORT
+#endif
+
+extern "C"
+{
+    DLLEXPORT double ln(double x);
+    DLLEXPORT double sq(double x);
 }
 
 #endif // __CALCDEMO_HPP__

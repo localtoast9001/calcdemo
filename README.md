@@ -41,6 +41,11 @@ _tan(x)_ - Computes the tangent of scalar x.
 _sqrt(x)_ - Computes the square root of scalar x.  
 _ln(x)_ - Computes the natural log of scalar x.  
 _log(x)_ - Computes log base 10 of scalar x.  
+_floor(x)_ - Computes the floor of scalar x.  
+_ceil(x)_ - Computes the ceiling of scalar x.  
+_round(x)_ - Rounds the scalar x to the nearest whole number.  
+_sq(x)_ - Computes the square of the scalar x.
+_abs(x)_ - Computes the absolute value of the scalar x.  
 _inv(m)_ - Computes the inverse of matrix m.  
 _transpose(m)_ - Transposes the matrix m.  
 _det(m)_ - Computes the determinant of matrix m.  

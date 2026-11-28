@@ -9,6 +9,22 @@ using namespace std;
 using namespace calc;
 using namespace llvm;
 
+const char* code_generator::UnaryExternFunctionNames[] =
+{
+    "sin",
+    "cos",
+    "tan",
+    "sqrt",
+    "ln",
+    "log",
+    "floor",
+    "ceil",
+    "round",
+    "sq",
+    "abs",
+};
+
+
 code_generator::code_generator(
     llvm::LLVMContext& context,
     llvm::Module& module,
@@ -144,16 +160,14 @@ void code_generator::declare_externs()
     auto unary_arg_types = vector<Type*> { double_type };
     FunctionType* unary_function_type = FunctionType::get(double_type, unary_arg_types, false);
 
-    Function* sin_func = Function::Create(
-        unary_function_type,
-        Function::ExternalLinkage,
-        "sin",
-        &_module);
-    Function* cos_func = Function::Create(
-        unary_function_type,
-        Function::ExternalLinkage,
-        "cos",
-        &_module);
-    
+    for (int i = 0; i < sizeof(UnaryExternFunctionNames) / sizeof(UnaryExternFunctionNames[0]); i++)
+    {
+        auto name = UnaryExternFunctionNames[i];
+        Function::Create(
+            unary_function_type,
+            Function::ExternalLinkage,
+            name,
+            &_module);
+    }
 }
 

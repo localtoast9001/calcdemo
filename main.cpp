@@ -128,7 +128,20 @@ private:
 
     string indent() const
     {
-        return string(_indent, ' ');
+        if (_indent == 0)
+        {
+            return string();
+        }
+
+        string result;
+        for (int i = 0; i < _indent - 1; i++)
+        {
+            result += "│";
+        }
+
+        result += "├";
+
+        return result;
     }
 };
 
@@ -195,6 +208,8 @@ bool run_parsed(const expression* root)
     unique_ptr<Module> module = make_unique<Module>("calc demo", *context);
     unique_ptr<IRBuilder<>> builder = make_unique<IRBuilder<>>(*context);
     unique_ptr<calc_jit> jit = ExitOnErr(calc_jit::create());
+    module->setTargetTriple(jit->target_triple());
+    module->setDataLayout(jit->data_layout());
 
     Function* calc_main_fn = gen_calc_main(
         root,

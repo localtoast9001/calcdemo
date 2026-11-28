@@ -40,6 +40,7 @@ file(GLOB CALCDEMO_SOURCES CONFIGURE_DEPENDS
 )
 
 add_executable(calcdemo ${CALCDEMO_SOURCES})
+set_target_properties(calcdemo PROPERTIES ENABLE_EXPORTS ON)
 target_compile_features(calcdemo PRIVATE cxx_std_17)
 target_compile_options(calcdemo PRIVATE ${LLVM_CXXFLAGS})
 target_link_libraries(calcdemo PRIVATE ${LLVM_LDFLAGS})
