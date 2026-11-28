@@ -10,6 +10,7 @@
 
 using namespace calc;
 using namespace std;
+using namespace llvm;
 
 class expression_printer : public expression_visitor
 {
@@ -166,5 +167,41 @@ bool run(const string& line)
     cout << "Parsed!" << endl;
     expression_printer printer(cout);
     printer.visit(*root);
+
+    unique_ptr<LLVMContext> context = make_unique<LLVMContext>();
+    unique_ptr<Module> module = make_unique<Module>("calc demo", *context);
+    unique_ptr<IRBuilder<>> builder = make_unique<IRBuilder<>>(*context);
+
+    code_generator gen(*context, *module, *builder);
+    gen.declare_externs();
+
+    // Create a 'calc_main' function.
+    vector<Type*> calc_main_arg_types;
+    FunctionType* calc_main_ft = FunctionType::get(
+        Type::getDoubleTy(*context), 
+        calc_main_arg_types, 
+        false);
+    Function* calc_main_fn = Function::Create(
+        calc_main_ft,
+        Function::ExternalLinkage, 
+        "calc_main",
+        module.get());
+    BasicBlock *bb = BasicBlock::Create(*context, "entry", calc_main_fn);
+    builder->SetInsertPoint(bb);
+
+    // Fill in the function body.
+    gen.visit(*root);
+    Value* result = gen.result();
+    if (!result)
+    {
+        cerr << "Error generating code." << endl;
+        return false;
+    }
+
+    builder->CreateRet(result);
+
+    verifyFunction(*calc_main_fn);
+
+    module->print(errs(), nullptr);
     return true;
 }

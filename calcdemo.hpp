@@ -10,6 +10,17 @@
 #include <string>
 #include <memory>
 #include <list>
+#include "llvm/ADT/APFloat.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/IR/BasicBlock.h"
+#include "llvm/IR/Constants.h"
+#include "llvm/IR/DerivedTypes.h"
+#include "llvm/IR/Function.h"
+#include "llvm/IR/IRBuilder.h"
+#include "llvm/IR/LLVMContext.h"
+#include "llvm/IR/Module.h"
+#include "llvm/IR/Type.h"
+#include "llvm/IR/Verifier.h"
 
 namespace calc
 {
@@ -392,6 +403,37 @@ namespace calc
         virtual void visit_literal(const literal_expression& expr) = 0;
         virtual void visit_index(const index_expression& expr) = 0;
         virtual void visit_matrix(const matrix_expression& expr) = 0;
+    };
+
+    /**
+     * Uses LLVM to generate code from expressions.
+     */
+    class code_generator : public expression_visitor
+    {
+    public:
+        code_generator(
+            llvm::LLVMContext& context,
+            llvm::Module& module,
+            llvm::IRBuilder<>& builder);
+        code_generator(code_generator& parent);
+        virtual ~code_generator() = default;
+
+        virtual void visit_add(const add_expression& expr) override;
+        virtual void visit_mul(const mul_expression& expr) override;
+        virtual void visit_unary(const unary_expression& expr) override;
+        virtual void visit_call(const call_expression& expr) override;
+        virtual void visit_literal(const literal_expression& expr) override;
+        virtual void visit_index(const index_expression& expr) override;
+        virtual void visit_matrix(const matrix_expression& expr) override;
+
+        inline llvm::Value* result() { return _result; }
+
+        void declare_externs();
+    private:
+        llvm::LLVMContext& _context;
+        llvm::Module& _module;
+        llvm::IRBuilder<>& _builder;
+        llvm::Value* _result;
     };
 }
 

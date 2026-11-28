@@ -2,6 +2,35 @@ cmake_minimum_required(VERSION 3.15)
 
 project(calcdemo LANGUAGES CXX)
 
+find_program(LLVM_CONFIG_EXECUTABLE NAMES llvm-config)
+if(NOT LLVM_CONFIG_EXECUTABLE)
+    message(FATAL_ERROR "llvm-config not found; install LLVM development tools or set LLVM_CONFIG_EXECUTABLE")
+endif()
+
+execute_process(
+    COMMAND "${LLVM_CONFIG_EXECUTABLE}" --cxxflags
+    RESULT_VARIABLE LLVM_CXXFLAGS_RESULT
+    OUTPUT_VARIABLE LLVM_CXXFLAGS
+    ERROR_VARIABLE LLVM_CXXFLAGS_ERROR
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+)
+if(NOT LLVM_CXXFLAGS_RESULT STREQUAL "0")
+    message(FATAL_ERROR "llvm-config --cxxflags failed: ${LLVM_CXXFLAGS_ERROR}")
+endif()
+separate_arguments(LLVM_CXXFLAGS UNIX_COMMAND "${LLVM_CXXFLAGS}")
+
+execute_process(
+    COMMAND "${LLVM_CONFIG_EXECUTABLE}" --ldflags --system-libs --libs core
+    RESULT_VARIABLE LLVM_LDFLAGS_RESULT
+    OUTPUT_VARIABLE LLVM_LDFLAGS
+    ERROR_VARIABLE LLVM_LDFLAGS_ERROR
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+)
+if(NOT LLVM_LDFLAGS_RESULT STREQUAL "0")
+    message(FATAL_ERROR "llvm-config linker flags failed: ${LLVM_LDFLAGS_ERROR}")
+endif()
+separate_arguments(LLVM_LDFLAGS UNIX_COMMAND "${LLVM_LDFLAGS}")
+
 if(NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type" FORCE)
 endif()
@@ -12,3 +41,5 @@ file(GLOB CALCDEMO_SOURCES CONFIGURE_DEPENDS
 
 add_executable(calcdemo ${CALCDEMO_SOURCES})
 target_compile_features(calcdemo PRIVATE cxx_std_17)
+target_compile_options(calcdemo PRIVATE ${LLVM_CXXFLAGS})
+target_link_libraries(calcdemo PRIVATE ${LLVM_LDFLAGS})

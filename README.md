@@ -11,8 +11,10 @@ cmake --build --preset clang
 ```
 
 This builds the Debug configuration with debug symbols. It requires CMake 3.21
-or newer and Clang (`clang++`) on `PATH`. Direct single-configuration CMake
-builds also default to Debug; set `CMAKE_BUILD_TYPE` to select another build type.
+or newer, Clang (`clang++`), and LLVM development tools including `llvm-config`
+on `PATH`. To use a specific LLVM installation, set `LLVM_CONFIG_EXECUTABLE`
+when configuring. Direct single-configuration CMake builds also default to
+Debug; set `CMAKE_BUILD_TYPE` to select another build type.
 
 # Syntax
 
@@ -35,6 +37,10 @@ The exponent starts with `e` or `E` then an optional sign `-` or `+`, then one o
 # Functions
 _sin(x)_ - Computes the sine of scalar x.  
 _cos(x)_ - Computes the cosine of scalar x.  
+_tan(x)_ - Computes the tangent of scalar x.  
+_sqrt(x)_ - Computes the square root of scalar x.  
+_ln(x)_ - Computes the natural log of scalar x.  
+_log(x)_ - Computes log base 10 of scalar x.  
 _inv(m)_ - Computes the inverse of matrix m.  
 _transpose(m)_ - Transposes the matrix m.  
 _det(m)_ - Computes the determinant of matrix m.  
