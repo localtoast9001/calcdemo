@@ -12,7 +12,7 @@ index_expression::index_expression(
     const token& start,
     std::unique_ptr<expression>&& move_matrix,
     std::list<std::unique_ptr<expression>>&& move_indices)
-: expression(start), _matrix(move(move_matrix)), _indices(move(move_indices))
+: expression(start), _matrix(std::move(move_matrix)), _indices(std::move(move_indices))
 {
 }
 

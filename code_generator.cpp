@@ -152,7 +152,7 @@ void code_generator::declare_externs()
     Function* cos_func = Function::Create(
         unary_function_type,
         Function::ExternalLinkage,
-        "cos"m
+        "cos",
         &_module);
     
 }

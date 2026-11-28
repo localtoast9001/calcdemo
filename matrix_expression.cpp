@@ -11,7 +11,7 @@ using namespace calc;
 matrix_expression::matrix_expression(
     const token& start,
     std::list<row>&& move_rows)
-: expression(start), _rows(move(move_rows))
+: expression(start), _rows(std::move(move_rows))
 {
 }
 

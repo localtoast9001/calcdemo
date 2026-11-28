@@ -11,6 +11,9 @@
 using namespace calc;
 using namespace std;
 using namespace llvm;
+using namespace llvm::orc;
+
+static ExitOnError ExitOnErr;
 
 class expression_printer : public expression_visitor
 {
@@ -130,9 +133,19 @@ private:
 };
 
 bool run(const string& line);
+bool run_parsed(const expression* root);
+Function* gen_calc_main(
+    const expression* root,
+    LLVMContext& context,
+    Module& module,
+    IRBuilder<>& builder);
 
 int main(int argc, const char* argv[])
 {
+    InitializeNativeTarget();
+    InitializeNativeTargetAsmPrinter();
+    InitializeNativeTargetAsmParser();
+
     while (true)
     {
         string line;
@@ -140,6 +153,11 @@ int main(int argc, const char* argv[])
         if (line == "q")
         {
             break;
+        }
+
+        if (line.size() == 0)
+        {
+            continue;
         }
 
         if (!run(line))
@@ -168,26 +186,62 @@ bool run(const string& line)
     expression_printer printer(cout);
     printer.visit(*root);
 
+    return run_parsed(root.get());
+}
+
+bool run_parsed(const expression* root)
+{
     unique_ptr<LLVMContext> context = make_unique<LLVMContext>();
     unique_ptr<Module> module = make_unique<Module>("calc demo", *context);
     unique_ptr<IRBuilder<>> builder = make_unique<IRBuilder<>>(*context);
+    unique_ptr<calc_jit> jit = ExitOnErr(calc_jit::create());
 
-    code_generator gen(*context, *module, *builder);
+    Function* calc_main_fn = gen_calc_main(
+        root,
+        *context,
+        *module,
+        *builder);
+
+    module->print(errs(), nullptr);
+
+    // Run the expression.
+    auto rt = jit->main_jit_dylib().createResourceTracker();
+    auto tsm = ThreadSafeModule(
+        std::move(module),
+        std::move(context));
+    ExitOnErr(jit->add_module(std::move(tsm), rt));
+
+    auto expr_sym = ExitOnErr(jit->lookup("calc_main"));
+    double (*func)() = expr_sym.toPtr<double (*)()>();
+
+    double result = func();
+    cout << "= " << result << endl;
+
+    return true;
+}
+
+Function* gen_calc_main(
+    const expression* root,
+    LLVMContext& context,
+    Module& module,
+    IRBuilder<>& builder)
+{
+    code_generator gen(context, module, builder);
     gen.declare_externs();
 
     // Create a 'calc_main' function.
     vector<Type*> calc_main_arg_types;
     FunctionType* calc_main_ft = FunctionType::get(
-        Type::getDoubleTy(*context), 
+        Type::getDoubleTy(context), 
         calc_main_arg_types, 
         false);
     Function* calc_main_fn = Function::Create(
         calc_main_ft,
         Function::ExternalLinkage, 
         "calc_main",
-        module.get());
-    BasicBlock *bb = BasicBlock::Create(*context, "entry", calc_main_fn);
-    builder->SetInsertPoint(bb);
+        &module);
+    BasicBlock *bb = BasicBlock::Create(context, "entry", calc_main_fn);
+    builder.SetInsertPoint(bb);
 
     // Fill in the function body.
     gen.visit(*root);
@@ -195,13 +249,12 @@ bool run(const string& line)
     if (!result)
     {
         cerr << "Error generating code." << endl;
-        return false;
+        return nullptr;
     }
 
-    builder->CreateRet(result);
+    builder.CreateRet(result);
 
     verifyFunction(*calc_main_fn);
 
-    module->print(errs(), nullptr);
-    return true;
+    return calc_main_fn;
 }

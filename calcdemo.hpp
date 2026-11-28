@@ -21,6 +21,27 @@
 #include "llvm/IR/Module.h"
 #include "llvm/IR/Type.h"
 #include "llvm/IR/Verifier.h"
+#include "llvm/ADT/StringRef.h"
+#include "llvm/Passes/PassBuilder.h"
+#include "llvm/Passes/StandardInstrumentations.h"
+#include "llvm/Support/TargetSelect.h"
+#include "llvm/Target/TargetMachine.h"
+#include "llvm/Transforms/InstCombine/InstCombine.h"
+#include "llvm/Transforms/Scalar.h"
+#include "llvm/Transforms/Scalar/GVN.h"
+#include "llvm/Transforms/Scalar/Reassociate.h"
+#include "llvm/Transforms/Scalar/SimplifyCFG.h"
+#include "llvm/ExecutionEngine/JITSymbol.h"
+#include "llvm/ExecutionEngine/Orc/CompileUtils.h"
+#include "llvm/ExecutionEngine/Orc/Core.h"
+#include "llvm/ExecutionEngine/Orc/ExecutionUtils.h"
+#include "llvm/ExecutionEngine/Orc/ExecutorProcessControl.h"
+#include "llvm/ExecutionEngine/Orc/IRCompileLayer.h"
+#include "llvm/ExecutionEngine/Orc/JITTargetMachineBuilder.h"
+#include "llvm/ExecutionEngine/Orc/RTDyldObjectLinkingLayer.h"
+#include "llvm/ExecutionEngine/Orc/SelfExecutorProcessControl.h"
+#include "llvm/ExecutionEngine/Orc/Shared/ExecutorSymbolDef.h"
+#include "llvm/ExecutionEngine/SectionMemoryManager.h"
 
 namespace calc
 {
@@ -434,6 +455,51 @@ namespace calc
         llvm::Module& _module;
         llvm::IRBuilder<>& _builder;
         llvm::Value* _result;
+    };
+
+    /**
+     * LLVM JIT Compiler for the calculator.
+     */
+    class calc_jit
+    {
+    public:
+        calc_jit(
+            std::unique_ptr<llvm::orc::ExecutionSession>&& es,
+            llvm::orc::JITTargetMachineBuilder jtmb, 
+            llvm::DataLayout dl);
+        ~calc_jit();
+
+        static llvm::Expected<std::unique_ptr<calc_jit>> create();
+
+        const llvm::Triple& target_tripple() const
+        { 
+            return _es->getTargetTriple(); 
+        }
+
+        const llvm::DataLayout& data_layout() const 
+        {
+            return _dl;
+        }
+
+        llvm::orc::JITDylib& main_jit_dylib() 
+        {
+            return _main_jd;
+        }
+
+        llvm::Error add_module(
+            llvm::orc::ThreadSafeModule tsm, 
+            llvm::orc::ResourceTrackerSP rt = nullptr);
+
+        llvm::Expected<llvm::orc::ExecutorSymbolDef> lookup(llvm::StringRef name);
+        
+    private:
+        std::unique_ptr<llvm::orc::ExecutionSession> _es;
+        llvm::DataLayout _dl;
+        llvm::orc::MangleAndInterner _mangle;
+        llvm::orc::RTDyldObjectLinkingLayer _object_layer;
+        llvm::orc::IRCompileLayer _compile_layer;
+
+        llvm::orc::JITDylib &_main_jd;
     };
 }
 

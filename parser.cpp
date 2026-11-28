@@ -44,8 +44,8 @@ unique_ptr<expression> parser::parse_add()
         auto add_node = make_unique<add_expression>(
             left->start(),
             op,
-            move(left),
-            move(right));
+            std::move(left),
+            std::move(right));
         left = unique_ptr<expression>(add_node.release(), add_node.get_deleter());
 
         tok = _reader.peek();
@@ -87,8 +87,8 @@ unique_ptr<expression> parser::parse_mul()
         auto mul_node = make_unique<mul_expression>(
             left->start(),
             op,
-            move(left),
-            move(right));
+            std::move(left),
+            std::move(right));
         left = unique_ptr<expression>(mul_node.release(), mul_node.get_deleter());
 
         tok = _reader.peek();
@@ -119,7 +119,7 @@ unique_ptr<expression> parser::parse_unary()
             return nullptr;
         }
 
-        auto unary_node = make_unique<unary_expression>(*start, op, move(inner));
+        auto unary_node = make_unique<unary_expression>(*start, op, std::move(inner));
         return unique_ptr<expression>(unary_node.release(), unary_node.get_deleter());
     }
 
@@ -168,8 +168,8 @@ unique_ptr<expression> parser::parse_unary()
     tok = _reader.peek();
     while (tok && tok->is_symbol('['))
     {
-        auto m = move(value);
-        value = parse_index(move(m));
+        auto m = std::move(value);
+        value = parse_index(std::move(m));
 
         tok = _reader.peek();
     }
@@ -223,7 +223,7 @@ unique_ptr<expression> parser::parse_call()
     return make_unique<call_expression>(
         *start,
         start->text(),
-        move(args));
+        std::move(args));
 }
 
 unique_ptr<expression> parser::parse_matrix()
@@ -242,7 +242,7 @@ unique_ptr<expression> parser::parse_matrix()
                 return nullptr;
             }
 
-            r.push_back(move(element));
+            r.push_back(std::move(element));
 
             tok = _reader.peek();
             if (!tok || !tok->is_symbol(','))
@@ -256,7 +256,7 @@ unique_ptr<expression> parser::parse_matrix()
             }
         }
 
-        rows.push_back(move(r));
+        rows.push_back(std::move(r));
         if (!tok || !tok->is_symbol(';'))
         {
             break;
@@ -277,7 +277,7 @@ unique_ptr<expression> parser::parse_matrix()
 
     return make_unique<matrix_expression>(
         *start, 
-        move(rows));
+        std::move(rows));
 }
 
 unique_ptr<expression> parser::parse_index(unique_ptr<expression>&& m)
@@ -294,7 +294,7 @@ unique_ptr<expression> parser::parse_index(unique_ptr<expression>&& m)
             return nullptr;
         }
 
-        indices.push_back(move(index));
+        indices.push_back(std::move(index));
         tok = _reader.peek();
         if (tok && tok->is_symbol(','))
         {
@@ -315,6 +315,6 @@ unique_ptr<expression> parser::parse_index(unique_ptr<expression>&& m)
 
     return make_unique<index_expression>(
         m->start(), 
-        move(m),
-        move(indices));
+        std::move(m),
+        std::move(indices));
 }
