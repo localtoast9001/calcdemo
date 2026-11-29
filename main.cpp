@@ -122,6 +122,36 @@ public:
         _indent--;
     }
 
+    virtual void visit_var(const var_expression& expr) override
+    {
+        _os << indent() << expr.identifier() << endl;
+    }
+
+    virtual void visit_pow(const pow_expression& expr) override
+    {
+        _os << indent() << "pow" << endl;
+        _indent++;
+        visit(*expr.base());
+        visit(*expr.exponent());
+        _indent--;
+    }
+
+    virtual void visit_inv(const inv_expression& expr) override
+    {
+        _os << indent() << "inv" << endl;
+        _indent++;
+        visit(*expr.operand());
+        _indent--;
+    }
+
+    virtual void visit_transpose(const transpose_expression& expr) override
+    {
+        _os << indent() << "transpose" << endl;
+        _indent++;
+        visit(*expr.operand());
+        _indent--;
+    }
+
 private:
     ostream& _os;
     int _indent;

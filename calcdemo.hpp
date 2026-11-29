@@ -132,11 +132,15 @@ namespace calc
         EXPRESSION_NONE = 0,
         EXPRESSION_ADD,
         EXPRESSION_MUL,
+        EXPRESSION_POW,
+        EXPRESSION_INV,
+        EXPRESSION_TRANSPOSE,
         EXPRESSION_UNARY,
         EXPRESSION_LITERAL,
         EXPRESSION_CALL,
         EXPRESSION_INDEX,
         EXPRESSION_MATRIX,
+        EXPRESSION_VAR,
     };
 
     /**
@@ -222,6 +226,82 @@ namespace calc
         mul_operator _op;
         std::unique_ptr<expression> _left;
         std::unique_ptr<expression> _right;
+    };
+
+    /**
+     * Power expression.
+     */
+    class pow_expression : public expression
+    {
+    public:
+        pow_expression(
+            const token& start,
+            std::unique_ptr<expression>&& move_base,
+            std::unique_ptr<expression>&& move_exp);
+        virtual ~pow_expression() = default;
+
+        const std::unique_ptr<expression>& base() const
+        {
+            return _base;
+        }
+
+        const std::unique_ptr<expression>& exponent() const
+        {
+            return _exponent;
+        }
+
+        virtual expression_type type() const override;
+        virtual void accept(expression_visitor& v) const override;
+
+    private:
+        std::unique_ptr<expression> _base;
+        std::unique_ptr<expression> _exponent;
+    };
+
+    /**
+     * Inverse power expression that can be used for both scalar and matrix operands.
+     */
+    class inv_expression : public expression
+    {
+    public:
+        inv_expression(
+            const token& start,
+            std::unique_ptr<expression>&& move_operand);
+        virtual ~inv_expression() = default;
+
+        virtual expression_type type() const override;
+        virtual void accept(expression_visitor& v) const override;
+
+        const std::unique_ptr<expression>& operand() const
+        {
+            return _operand;
+        }
+
+    private:
+        std::unique_ptr<expression> _operand;
+    };
+
+    /**
+     * Power expression that represents a transpose operation.
+     */
+    class transpose_expression : public expression
+    {
+    public:
+        transpose_expression(
+            const token& start,
+            std::unique_ptr<expression>&& move_operand);
+        virtual ~transpose_expression() = default;
+
+        virtual expression_type type() const override;
+        virtual void accept(expression_visitor& v) const override;
+
+        const std::unique_ptr<expression>& operand() const
+        {
+            return _operand;
+        }
+
+    private:
+        std::unique_ptr<expression> _operand;
     };
 
     enum unary_operator
@@ -318,6 +398,28 @@ namespace calc
     };
 
     /**
+     * An expression for a variable or constant reference.  
+     */
+    class var_expression : public expression
+    {
+    public:
+        var_expression(const token& start)
+        : expression(start)
+        {
+        }
+
+        virtual ~var_expression() = default;
+
+        virtual expression_type type() const override;
+        virtual void accept(expression_visitor& v) const override;
+
+        const std::string& identifier() const 
+        {
+            return start().text();
+        }
+    };
+
+    /**
      * An expression for indexing into arrays or matrices.
      */
     class index_expression : public expression
@@ -398,8 +500,9 @@ namespace calc
 
         std::unique_ptr<expression> parse_add();
         std::unique_ptr<expression> parse_mul();
+        std::unique_ptr<expression> parse_pow();
         std::unique_ptr<expression> parse_unary();
-        std::unique_ptr<expression> parse_call();
+        std::unique_ptr<expression> parse_call_or_var();
         std::unique_ptr<expression> parse_matrix();
         std::unique_ptr<expression> parse_index(std::unique_ptr<expression>&& m);
     };
@@ -424,6 +527,10 @@ namespace calc
         virtual void visit_literal(const literal_expression& expr) = 0;
         virtual void visit_index(const index_expression& expr) = 0;
         virtual void visit_matrix(const matrix_expression& expr) = 0;
+        virtual void visit_var(const var_expression& expr) = 0;
+        virtual void visit_pow(const pow_expression& expr) = 0;
+        virtual void visit_inv(const inv_expression& expr) = 0;
+        virtual void visit_transpose(const transpose_expression& expr) = 0;
     };
 
     /**
@@ -446,12 +553,22 @@ namespace calc
         virtual void visit_literal(const literal_expression& expr) override;
         virtual void visit_index(const index_expression& expr) override;
         virtual void visit_matrix(const matrix_expression& expr) override;
+        virtual void visit_var(const var_expression& expr) override;
+        virtual void visit_pow(const pow_expression& expr) override;
+        virtual void visit_inv(const inv_expression& expr) override;
+        virtual void visit_transpose(const transpose_expression& expr) override;
 
         inline llvm::Value* result() { return _result; }
 
         void declare_externs();
+
+    protected:
+        llvm::Value* visit_child(const expression& expr);
+
     private:
         static const char* UnaryExternFunctionNames[];
+        static const char* BinaryExternFunctionNames[];
+        static std::map<std::string, double> Constants;
 
         llvm::LLVMContext& _context;
         llvm::Module& _module;
@@ -515,6 +632,9 @@ extern "C"
 {
     DLLEXPORT double ln(double x);
     DLLEXPORT double sq(double x);
+    DLLEXPORT double rad(double x);
+    DLLEXPORT double deg(double x);
+    DLLEXPORT double logn(double x, double y);
 }
 
 #endif // __CALCDEMO_HPP__

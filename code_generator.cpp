@@ -4,6 +4,7 @@
  * Implementation of the code_generator class.
  */
 #include "calcdemo.hpp"
+#include <cmath>
 
 using namespace std;
 using namespace calc;
@@ -22,6 +23,23 @@ const char* code_generator::UnaryExternFunctionNames[] =
     "round",
     "sq",
     "abs",
+    "exp",
+    "rad",
+    "deg",
+};
+
+const char* code_generator::BinaryExternFunctionNames[] = 
+{
+    "pow",
+    "logn",
+};
+
+std::map<std::string, double> code_generator::Constants = 
+{
+    { "pi", M_PI },
+    { "e", M_E },
+    { "tau", 2 * M_PI },
+    { "phi", (1.0 * sqrt(5)) / 2.0 },
 };
 
 
@@ -40,14 +58,8 @@ code_generator::code_generator(code_generator& parent)
 
 void code_generator::visit_add(const add_expression& expr)
 {
-    code_generator left_gen(*this);
-    code_generator right_gen(*this);
-
-    left_gen.visit(*expr.left());
-    right_gen.visit(*expr.right());
-
-    Value* left_val = left_gen.result();
-    Value* right_val = right_gen.result();
+    Value* left_val = visit_child(*expr.left());
+    Value* right_val = visit_child(*expr.right());
     if (!left_val || !right_val)
     {
         return;
@@ -66,13 +78,8 @@ void code_generator::visit_add(const add_expression& expr)
 
 void code_generator::visit_mul(const mul_expression& expr)
 {
-    code_generator left_gen(*this);
-    code_generator right_gen(*this);
-
-    left_gen.visit(*expr.left());
-    right_gen.visit(*expr.right());
-    auto left_val = left_gen.result();
-    auto right_val = right_gen.result();
+    auto left_val = visit_child(*expr.left());
+    auto right_val = visit_child(*expr.right());
     if (!left_val || !right_val)
     {
         return;
@@ -94,9 +101,7 @@ void code_generator::visit_mul(const mul_expression& expr)
 
 void code_generator::visit_unary(const unary_expression& expr)
 {
-    code_generator operand_gen(*this);
-    operand_gen.visit(*expr.operand());
-    auto operand_val = operand_gen.result();
+    auto operand_val = visit_child(*expr.operand());
     if (!operand_val)
     {
         return;
@@ -125,9 +130,7 @@ void code_generator::visit_call(const call_expression& expr)
     vector<Value*> args;
     for (auto& arg : expr.args())
     {
-        code_generator arg_gen(*this);
-        arg_gen.visit(*arg);
-        auto arg_val = arg_gen.result();
+        auto arg_val = visit_child(*arg);
         if (!arg_val)
         {
             return;
@@ -154,6 +157,55 @@ void code_generator::visit_matrix(const matrix_expression& expr)
 
 }
 
+void code_generator::visit_var(const var_expression& expr)
+{
+    auto it = Constants.find(expr.identifier());
+    if (it == Constants.end())
+    {
+        // TODO: error.
+        return;
+    }
+
+    _result = ConstantFP::get(_context, APFloat(it->second));
+}
+
+void code_generator::visit_pow(const pow_expression& expr)
+{
+    auto base_val = visit_child(*expr.base());
+    auto exp_val = visit_child(*expr.exponent());
+    if (!base_val || !exp_val)
+    {
+        return;
+    }
+
+    vector<Value*> args = { base_val, exp_val };
+    Function* fn = _module.getFunction("pow");
+    if (!fn)
+    {
+        return;
+    }
+
+    _result = _builder.CreateCall(fn, args, "powtmp");
+}
+
+void code_generator::visit_inv(const inv_expression& expr)
+{
+    auto one = ConstantFP::get(_context, APFloat(1.0));
+    auto op_result = visit_child(*expr.operand());
+    if(!op_result)
+    {
+        return;
+    }
+
+    _result = _builder.CreateFDiv(one, op_result, "invtmp");
+}
+
+void code_generator::visit_transpose(const transpose_expression& expr)
+{
+
+}
+
+
 void code_generator::declare_externs()
 {
     auto double_type = Type::getDoubleTy(_context);
@@ -169,5 +221,25 @@ void code_generator::declare_externs()
             name,
             &_module);
     }
+
+    auto binary_arg_types = vector<Type*>(2, double_type);
+    FunctionType* binary_function_type = FunctionType::get(double_type, binary_arg_types, false);
+
+    for (int i = 0; i < sizeof(BinaryExternFunctionNames) / sizeof(BinaryExternFunctionNames[0]); i++)
+    {
+        auto name = BinaryExternFunctionNames[i];
+        Function::Create(
+            binary_function_type,
+            Function::ExternalLinkage,
+            name,
+            &_module);
+    }
+}
+
+Value* code_generator::visit_child(const expression& expr)
+{
+    code_generator child_gen(*this);
+    child_gen.visit(expr);
+    return child_gen.result();
 }
 

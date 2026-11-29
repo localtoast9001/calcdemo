@@ -56,7 +56,7 @@ unique_ptr<expression> parser::parse_add()
 
 unique_ptr<expression> parser::parse_mul()
 {
-    auto left = parse_unary();
+    auto left = parse_pow();
     if (!left)
     {
         return nullptr;
@@ -78,7 +78,7 @@ unique_ptr<expression> parser::parse_mul()
         }
         
         _reader.read();
-        auto right = parse_unary();
+        auto right = parse_pow();
         if (!right)
         {
             return nullptr;
@@ -95,6 +95,63 @@ unique_ptr<expression> parser::parse_mul()
     }
 
     return left;
+}
+
+unique_ptr<expression> parser::parse_pow()
+{
+    auto base = parse_unary();
+    if (!base)
+    {
+        return nullptr;
+    }
+
+    auto tok = _reader.peek();
+    if (!tok || !tok->is_symbol('^'))
+    {
+        return base;
+    }
+
+    _reader.read(); // read '^'
+    auto exponent = parse_unary();
+    if (!exponent)
+    {
+        return nullptr;
+    }
+
+    // look for ...^T and represent it as a transpose expression.
+    if (exponent->type() == expression_type::EXPRESSION_VAR)
+    {
+        const var_expression* exp_var = static_cast<const var_expression*>(exponent.get());
+        if (exp_var->identifier() == "T")
+        {
+            return make_unique<transpose_expression>(base->start(), std::move(base));
+        }
+    }
+
+    // look for ...^-1 and represent it as an inverse expression.
+    if (exponent->type() == expression_type::EXPRESSION_UNARY)
+    {
+        // look for neg unary operator.
+        const unary_expression* exp_unary = static_cast<const unary_expression*>(exponent.get());
+        if (exp_unary->op() == unary_operator::UNARY_OPERATOR_NEG)
+        {
+            if (exp_unary->operand()->type() == expression_type::EXPRESSION_LITERAL)
+            {
+                const literal_expression* exp_value = static_cast<const literal_expression*>(exp_unary->operand().get());
+                // look for 1 by itself instead of comparing floating point values or allowing 1.0 01.00 etc...
+                if (exp_value->start().text() == "1")
+                {
+                    return make_unique<inv_expression>(base->start(), std::move(base));
+                }
+            }
+        }
+    }
+
+    // Anything else was parsed as a power expression.
+    return make_unique<pow_expression>(
+        base->start(),
+        std::move(base),
+        std::move(exponent));
 }
 
 unique_ptr<expression> parser::parse_unary()
@@ -147,7 +204,7 @@ unique_ptr<expression> parser::parse_unary()
     }
     else if (start->type() == token_type::TOKEN_IDENTIFIER)
     {
-        value = parse_call();
+        value = parse_call_or_var();
     }
     else if (start->type() == token_type::TOKEN_NUMBER)
     {
@@ -177,16 +234,17 @@ unique_ptr<expression> parser::parse_unary()
     return value;
 }
 
-unique_ptr<expression> parser::parse_call()
+unique_ptr<expression> parser::parse_call_or_var()
 {
     auto start = _reader.read();
     
-    auto tok = _reader.read();
+    auto tok = _reader.peek();
     if (!tok || !tok->is_symbol('('))
     {
-        // TODO: expect '(' error.
-        return nullptr;
+        return make_unique<var_expression>(*start);
     }
+
+    _reader.read(); // read '('
 
     list<unique_ptr<expression>> args;
 
