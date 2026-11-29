@@ -188,6 +188,7 @@ bool token_reader::is_symbol(int ch)
         case '/':
         case '+':
         case '-':
+        case '^':
         case '%':
         case '*':
         case '(':

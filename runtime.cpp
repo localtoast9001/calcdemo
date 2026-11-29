@@ -15,3 +15,18 @@ double sq(double x)
 {
     return x * x;
 }
+
+double rad(double x)
+{
+    return x * M_PI / 180.0;
+}
+
+double deg(double x)
+{
+    return x * 180.0 / M_PI;
+}
+
+double logn(double x, double y)
+{
+    return log(y) / log(x);
+}
