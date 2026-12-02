@@ -14,7 +14,7 @@ expression_type add_expression::type() const
     return EXPRESSION_ADD; 
 }
 
-void add_expression::accept(expression_visitor& v) const
+void add_expression::accept(expression_visitor& v)
 {
     v.visit_add(*this);
 }

@@ -77,3 +77,6 @@ _e_ - Euler's number.
 _i_ - Imaginary Unit. **Reserved for future use**  
 _tau_ - Tau (2 * PI).  
 _phi_ - Golden Ratio ((1 + sqrt(5)) / 2).  
+
+# Error Handling
+Various functions and operators can produce errors that stop evaluation. After evaluation of a failable operation or function, the generated code calls `CALC_failed()` and jumps to a generated error block.  

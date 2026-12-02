@@ -20,6 +20,18 @@ endif()
 separate_arguments(LLVM_CXXFLAGS UNIX_COMMAND "${LLVM_CXXFLAGS}")
 
 execute_process(
+    COMMAND "${LLVM_CONFIG_EXECUTABLE}" --includedir
+    RESULT_VARIABLE LLVM_INCLUDE_DIR_RESULT
+    OUTPUT_VARIABLE LLVM_INCLUDE_DIR
+    ERROR_VARIABLE LLVM_INCLUDE_DIR_ERROR
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+)
+if(NOT LLVM_INCLUDE_DIR_RESULT STREQUAL "0")
+    message(FATAL_ERROR "llvm-config --includedir failed: ${LLVM_INCLUDE_DIR_ERROR}")
+endif()
+list(REMOVE_ITEM LLVM_CXXFLAGS "-I${LLVM_INCLUDE_DIR}")
+
+execute_process(
     COMMAND "${LLVM_CONFIG_EXECUTABLE}" --ldflags --system-libs --libs core
     RESULT_VARIABLE LLVM_LDFLAGS_RESULT
     OUTPUT_VARIABLE LLVM_LDFLAGS
@@ -42,5 +54,6 @@ file(GLOB CALCDEMO_SOURCES CONFIGURE_DEPENDS
 add_executable(calcdemo ${CALCDEMO_SOURCES})
 set_target_properties(calcdemo PROPERTIES ENABLE_EXPORTS ON)
 target_compile_features(calcdemo PRIVATE cxx_std_17)
+target_include_directories(calcdemo SYSTEM PRIVATE "${LLVM_INCLUDE_DIR}")
 target_compile_options(calcdemo PRIVATE ${LLVM_CXXFLAGS})
 target_link_libraries(calcdemo PRIVATE ${LLVM_LDFLAGS})

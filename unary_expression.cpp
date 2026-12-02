@@ -13,7 +13,7 @@ expression_type unary_expression::type() const
     return EXPRESSION_UNARY;
 }
 
-void unary_expression::accept(expression_visitor& v) const
+void unary_expression::accept(expression_visitor& v)
 {
     v.visit_unary(*this);
 }

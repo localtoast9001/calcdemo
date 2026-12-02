@@ -21,7 +21,7 @@ expression_type index_expression::type() const
     return expression_type::EXPRESSION_INDEX;
 }
 
-void index_expression::accept(expression_visitor& v) const
+void index_expression::accept(expression_visitor& v)
 {
     v.visit_index(*this);
 }

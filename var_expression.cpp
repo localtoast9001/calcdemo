@@ -13,7 +13,7 @@ expression_type var_expression::type() const
     return expression_type::EXPRESSION_VAR;
 }
 
-void var_expression::accept(expression_visitor& v) const
+void var_expression::accept(expression_visitor& v)
 {
     v.visit_var(*this);
 }

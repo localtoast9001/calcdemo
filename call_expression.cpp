@@ -22,7 +22,7 @@ expression_type call_expression::type() const
     return expression_type::EXPRESSION_CALL;
 }
 
-void call_expression::accept(expression_visitor& v) const
+void call_expression::accept(expression_visitor& v)
 {
     v.visit_call(*this);
 }
