@@ -1020,6 +1020,7 @@ extern "C"
     DLLEXPORT void MATRIX_free(MATRIX* m);
     DLLEXPORT double MATRIX_get(MATRIX* m, uint32_t row, uint32_t col);
     DLLEXPORT void MATRIX_set(MATRIX* m, uint32_t row, uint32_t col, double value);
+    DLLEXPORT MATRIX* MATRIX_copy(MATRIX* m);
 
     DLLEXPORT MATRIX* MATRIX_add(MATRIX* left, MATRIX* right);
     DLLEXPORT MATRIX* MATRIX_adds(MATRIX* left, double right);
@@ -1042,6 +1043,11 @@ extern "C"
     DLLEXPORT double MATRIX_rows(MATRIX* m);
     DLLEXPORT double MATRIX_cols(MATRIX* m);
     DLLEXPORT MATRIX* MATRIX_augment(MATRIX* m1, MATRIX* m2);
+    DLLEXPORT MATRIX* MATRIX_ref(MATRIX* m);
+    DLLEXPORT MATRIX* MATRIX_rref(MATRIX* m);
+    DLLEXPORT MATRIX* MATRIX_rswap(MATRIX* m, double r1, double r2);
+    DLLEXPORT MATRIX* MATRIX_multr(MATRIX* m, double r, double x);
+    DLLEXPORT MATRIX* MATRIX_mradd(MATRIX* m, double x, double r1, double r2);
 }
 
 #endif // __CALCDEMO_HPP__

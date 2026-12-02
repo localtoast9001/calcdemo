@@ -67,6 +67,8 @@ const fn_reg UnaryMatrixOfMatrixFunctions[] =
 {
     { "inv", true, MatrixPrefix },
     { "transpose", false, MatrixPrefix },
+    { "ref", true, MatrixPrefix },
+    { "rref", true, MatrixPrefix },
 };
 
 const fn_reg UnaryScalarOfMatrixFunctions[] = 
@@ -95,6 +97,17 @@ const fn_reg BinaryMatrixOfMatrixScalarFunctions[] =
 const fn_reg BinaryMatrixOfMatrixMatrixFunctions[] = 
 {
     { "augment", true, MatrixPrefix },
+};
+
+const fn_reg MatrixOfMatrixScalarScalarFunctions[] = 
+{
+    { "rswap", true, MatrixPrefix },
+    { "multr", true, MatrixPrefix },
+};
+
+const fn_reg MatrixOfMatrixScalarScalarScalarFunctions[] = 
+{
+    { "mradd", true, MatrixPrefix },
 };
 
 map<string, double> Constants = 
@@ -172,6 +185,22 @@ void library::init()
             value_type::VALUE_TYPE_MATRIX
         });
 
+    function_type m_of_m_s_s_fn_type(
+        value_type::VALUE_TYPE_MATRIX,
+        {
+            value_type::VALUE_TYPE_MATRIX,
+            value_type::VALUE_TYPE_SCALAR,
+            value_type::VALUE_TYPE_SCALAR
+        });
+    function_type m_of_m_s_s_s_fn_type(
+        value_type::VALUE_TYPE_MATRIX,
+        {
+            value_type::VALUE_TYPE_MATRIX,
+            value_type::VALUE_TYPE_SCALAR,
+            value_type::VALUE_TYPE_SCALAR,
+            value_type::VALUE_TYPE_SCALAR,
+        });
+
     for (const auto& fr : UnaryMatrixOfMatrixFunctions)
     {
         _functions[fr.name()] = fr.to_info(unary_m_of_m_fn_type);
@@ -200,5 +229,15 @@ void library::init()
     for (const auto& fr : BinaryMatrixOfMatrixMatrixFunctions)
     {
         _functions[fr.name()] = fr.to_info(binary_m_of_m_m_fn_type);
+    }
+
+    for (const auto& fr : MatrixOfMatrixScalarScalarFunctions)
+    {
+        _functions[fr.name()] = fr.to_info(m_of_m_s_s_fn_type);
+    }
+
+    for (const auto& fr : MatrixOfMatrixScalarScalarScalarFunctions)
+    {
+        _functions[fr.name()] = fr.to_info(m_of_m_s_s_s_fn_type);
     }
 }
