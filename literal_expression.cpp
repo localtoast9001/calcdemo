@@ -13,7 +13,7 @@ expression_type literal_expression::type() const
     return EXPRESSION_LITERAL;
 }
 
-void literal_expression::accept(expression_visitor& v) const
+void literal_expression::accept(expression_visitor& v)
 {
     v.visit_literal(*this);
 }

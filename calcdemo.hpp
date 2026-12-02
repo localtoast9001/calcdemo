@@ -10,6 +10,7 @@
 #include <string>
 #include <memory>
 #include <list>
+#include <functional>
 #include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/IR/BasicBlock.h"
@@ -51,6 +52,7 @@ namespace calc
     class expression_visitor;
     class token_reader;
     class parser;
+    class library;
 
     /**
      * Represents a location in the source code with line and column information.
@@ -58,6 +60,8 @@ namespace calc
     class source_location
     {
     public:
+        static const source_location Default;
+
         source_location(const std::string& file, int line = 0, int column = 0)
             : _file(file), _line(line), _column(column) {}
         source_location(const source_location& copy) = default;
@@ -125,6 +129,133 @@ namespace calc
     };
 
     /**
+     * Indicates the data type of values that are supported by calc expressions.
+     */
+    enum value_type
+    {
+        VALUE_TYPE_NONE = 0,
+        VALUE_TYPE_SCALAR,
+        VALUE_TYPE_MATRIX,
+    };
+
+    /**
+     * Describes the return and argument types for a function.
+     */
+    class function_type
+    {
+    public:
+        function_type(value_type return_type, const std::vector<value_type>& arg_types)
+        : _return_type(return_type), _arg_types(arg_types)
+        {
+        }
+
+        function_type(const function_type& copy)
+        : _return_type(copy._return_type), _arg_types(copy._arg_types)
+        {
+        }
+
+        function_type(function_type&& move)
+        : _return_type(move._return_type), _arg_types(std::move(move._arg_types))
+        {
+        }
+
+        ~function_type() = default;
+
+        value_type return_type() const
+        {
+            return _return_type;
+        }
+
+        const std::vector<value_type>& arg_types() const
+        {
+            return _arg_types;
+        }
+
+        function_type& operator=(const function_type& copy)
+        {
+            _return_type = copy._return_type;
+            _arg_types = copy._arg_types;
+            return *this;
+        }
+
+        function_type& operator=(function_type&& move)
+        {
+            _return_type = move._return_type;
+            _arg_types = std::move(move._arg_types);
+            return *this;
+        }
+
+    private:
+        value_type _return_type;
+        std::vector<value_type> _arg_types;
+    };
+
+    /**
+     * Information about a registered function used to bind it to call expressions and code generation.
+     */
+    class function_info
+    {
+    public:
+        function_info(
+            const std::string& name, 
+            const function_type& signature, 
+            const std::string& extern_symbol,
+            bool can_fail = false)
+        : 
+            _name(name),
+            _signature(signature), 
+            _extern_symbol(extern_symbol), 
+            _can_fail(can_fail)
+        {
+        }
+
+        function_info(const function_info& copy)
+        :
+            _name(copy._name),
+            _signature(copy._signature),
+            _extern_symbol(copy._extern_symbol),
+            _can_fail(copy._can_fail)
+        {
+        }
+
+        ~function_info() = default;
+
+        function_info& operator=(const function_info& copy)
+        {
+            _name = copy._name;
+            _signature = copy._signature;
+            _extern_symbol = copy._extern_symbol;
+            return *this;
+        }
+
+        const std::string& name() const
+        {
+            return _name;
+        }
+
+        const function_type& signature() const
+        {
+            return _signature;
+        }
+
+        const std::string& extern_symbol() const
+        {
+            return _extern_symbol;
+        }
+
+        bool can_fail() const
+        {
+            return _can_fail;
+        }
+
+    private:
+        std::string _name;
+        function_type _signature;
+        std::string _extern_symbol;
+        bool _can_fail;
+    };
+
+    /**
      * Represents the type of an expression in the parse tree.
      */
     enum expression_type
@@ -154,13 +285,24 @@ namespace calc
         inline const token& start() const { return _start; }
 
         virtual expression_type type() const = 0;
-        virtual void accept(expression_visitor& v) const = 0;
+        virtual void accept(expression_visitor& v) = 0;
+
+        inline value_type result_type() const
+        {
+            return _result_type;
+        }
+
+        inline void result_type(value_type v)
+        {
+            _result_type = v;
+        }
 
     protected:
         expression(const token& start);
 
     private:
         token _start;
+        value_type _result_type;
     };
 
     enum add_operator
@@ -183,10 +325,12 @@ namespace calc
             : expression(start), _op(op), _left(std::move(left)), _right(std::move(right)) {}
 
         virtual expression_type type() const override;
-        virtual void accept(expression_visitor& v) const override;
+        virtual void accept(expression_visitor& v) override;
 
-        const std::unique_ptr<expression>& left() const { return _left; }
-        const std::unique_ptr<expression>& right() const { return _right; }
+        const expression* left() const { return _left.get(); }
+        expression* left() { return _left.get(); }
+        const expression* right() const { return _right.get(); }
+        expression* right() { return _right.get(); }
         add_operator op() const { return _op; }
 
     private:
@@ -216,10 +360,12 @@ namespace calc
             : expression(start), _op(op), _left(std::move(left)), _right(std::move(right)) {}
 
         virtual expression_type type() const override;
-        virtual void accept(expression_visitor& v) const override;
+        virtual void accept(expression_visitor& v) override;
 
-        const std::unique_ptr<expression>& left() const { return _left; }
-        const std::unique_ptr<expression>& right() const { return _right; }
+        const expression* left() const { return _left.get(); }
+        expression* left() { return _left.get(); }
+        const expression* right() const { return _right.get(); }
+        expression* right() { return _right.get(); }
         mul_operator op() const { return _op; }
 
     private:
@@ -240,18 +386,28 @@ namespace calc
             std::unique_ptr<expression>&& move_exp);
         virtual ~pow_expression() = default;
 
-        const std::unique_ptr<expression>& base() const
+        const expression* base() const
         {
-            return _base;
+            return _base.get();
         }
 
-        const std::unique_ptr<expression>& exponent() const
+        expression* base()
         {
-            return _exponent;
+            return _base.get();
+        }
+
+        const expression* exponent() const
+        {
+            return _exponent.get();
+        }
+
+        expression* exponent()
+        {
+            return _exponent.get();
         }
 
         virtual expression_type type() const override;
-        virtual void accept(expression_visitor& v) const override;
+        virtual void accept(expression_visitor& v) override;
 
     private:
         std::unique_ptr<expression> _base;
@@ -270,11 +426,16 @@ namespace calc
         virtual ~inv_expression() = default;
 
         virtual expression_type type() const override;
-        virtual void accept(expression_visitor& v) const override;
+        virtual void accept(expression_visitor& v) override;
 
-        const std::unique_ptr<expression>& operand() const
+        const expression* operand() const
         {
-            return _operand;
+            return _operand.get();
+        }
+
+        expression* operand()
+        {
+            return _operand.get();
         }
 
     private:
@@ -293,11 +454,16 @@ namespace calc
         virtual ~transpose_expression() = default;
 
         virtual expression_type type() const override;
-        virtual void accept(expression_visitor& v) const override;
+        virtual void accept(expression_visitor& v) override;
 
-        const std::unique_ptr<expression>& operand() const
+        const expression* operand() const
         {
-            return _operand;
+            return _operand.get();
+        }
+
+        expression* operand()
+        {
+            return _operand.get();
         }
 
     private:
@@ -323,9 +489,10 @@ namespace calc
             : expression(start), _op(op), _operand(std::move(operand)) {}
 
         virtual expression_type type() const override;
-        virtual void accept(expression_visitor& v) const override;
+        virtual void accept(expression_visitor& v) override;
 
-        const std::unique_ptr<expression>& operand() const { return _operand; }
+        const expression* operand() const { return _operand.get(); }
+        expression* operand() { return _operand.get(); }
         unary_operator op() const { return _op; }
 
     private:
@@ -346,14 +513,35 @@ namespace calc
         virtual ~call_expression() = default;
 
         virtual expression_type type() const override;
-        virtual void accept(expression_visitor& v) const override;
+        virtual void accept(expression_visitor& v) override;
 
         const std::string& function_name() const { return _function_name; }
         const std::list<std::unique_ptr<expression>>& args() const { return _args; }
+        std::list<expression*> args()
+        {
+            std::list<expression*> result;
+            for (auto& arg : _args)
+            {
+                result.push_back(arg.get());
+            }
+
+            return result;
+        }
+
+        const function_info* info() const
+        {
+            return _info;
+        }
+
+        void info(const function_info* info)
+        {
+            _info = info;
+        }
 
     private:
         std::string _function_name;
         std::list<std::unique_ptr<expression>> _args;
+        const function_info* _info;
     };
 
     /**
@@ -370,9 +558,27 @@ namespace calc
         virtual ~matrix_expression() = default;
 
         virtual expression_type type() const override;
-        virtual void accept(expression_visitor& v) const override;
+        virtual void accept(expression_visitor& v) override;
 
         const std::list<row>& rows() const { return _rows; }
+
+        std::list<std::list<expression*>> rows()
+        {
+            std::list<std::list<expression*>> result;
+            for (auto& row : _rows)
+            {
+                std::list<expression*> result_row;
+                for (auto& cell : row)
+                {
+                    result_row.push_back(cell.get());
+                }
+
+                result.push_back(result_row);
+            }
+
+            return result;
+        }
+
     private:
         std::list<row> _rows;
     };
@@ -389,7 +595,7 @@ namespace calc
             : expression(start), _start(start), _value(value) {}
 
         virtual expression_type type() const override;
-        virtual void accept(expression_visitor& v) const override;
+        virtual void accept(expression_visitor& v) override;
 
         double value() const { return _value; }
     private:
@@ -411,7 +617,7 @@ namespace calc
         virtual ~var_expression() = default;
 
         virtual expression_type type() const override;
-        virtual void accept(expression_visitor& v) const override;
+        virtual void accept(expression_visitor& v) override;
 
         const std::string& identifier() const 
         {
@@ -432,16 +638,32 @@ namespace calc
         virtual ~index_expression() = default;
 
         virtual expression_type type() const override;
-        virtual void accept(expression_visitor& v) const override;
+        virtual void accept(expression_visitor& v) override;
 
-        const std::unique_ptr<expression>& matrix() const
+        const expression* matrix() const
         {
-            return _matrix;
+            return _matrix.get();
+        }
+
+        expression* matrix()
+        {
+            return _matrix.get();
         }
 
         const std::list<std::unique_ptr<expression>>& indices() const
         {
             return _indices;
+        }
+
+        std::list<expression*> indices()
+        {
+            std::list<expression*> result;
+            for (auto& index : _indices)
+            {
+                result.push_back(index.get());
+            }
+
+            return result;
         }
 
     private:
@@ -450,12 +672,23 @@ namespace calc
     };
 
     /**
+     * Function type for logging messsages.
+     */
+    typedef std::function<void(const source_location&, const std::string&)> logger;
+
+    /**
      * Lexer for text input.
      */
     class token_reader
     {
     public:
-        token_reader(std::istream& inner);
+        token_reader(
+            std::istream& inner,
+            logger log);
+        token_reader(
+            std::istream& inner,
+            logger log,
+            const source_location& loc);
         ~token_reader() = default;
 
         /**
@@ -468,14 +701,49 @@ namespace calc
          */
         std::unique_ptr<token> read();
 
+        /**
+         * Gets the log to write messages.
+         */
+        logger& log()
+        {
+            return _log;
+        }
+
+        source_location loc() const
+        {
+            return _inner.loc();
+        }
+
     private:
+        class istream_wrapper
+        {
+        public:
+            inline istream_wrapper(std::istream& inner, const source_location& loc)
+            : _inner(inner), _loc(loc), _line(loc.line()), _col(loc.column())
+            {
+            }
+
+            ~istream_wrapper() = default;
+
+            int peek();
+            int get();
+
+            source_location loc() const;
+
+        private:
+            std::istream& _inner;
+            source_location _loc;
+            int _line;
+            int _col;
+        };
+
         static bool is_identifier_start(int ch);
         static bool is_identifier_char(int ch);
         static bool is_digit(int ch);
         static bool is_symbol(int ch);
 
-        std::istream& _inner;
-        source_location _loc;
+        istream_wrapper _inner;
+        logger _log;
         std::unique_ptr<token> _current;
 
         std::unique_ptr<token> inner_read();
@@ -495,8 +763,16 @@ namespace calc
         ~parser() = default;
 
         std::unique_ptr<expression> parse();
+
+        inline logger& log()
+        {
+            return _reader.log();
+        }
+
     private:
         token_reader& _reader;
+
+        bool expect(char sym);
 
         std::unique_ptr<expression> parse_add();
         std::unique_ptr<expression> parse_mul();
@@ -515,22 +791,78 @@ namespace calc
     public:
         virtual ~expression_visitor() = default;
 
-        inline void visit(const expression& expr)
+        inline void visit(expression& expr)
         {
             expr.accept(*this);
         }
 
-        virtual void visit_add(const add_expression& expr) = 0;
-        virtual void visit_mul(const mul_expression& expr) = 0;
-        virtual void visit_unary(const unary_expression& expr) = 0;
-        virtual void visit_call(const call_expression& expr) = 0;
-        virtual void visit_literal(const literal_expression& expr) = 0;
-        virtual void visit_index(const index_expression& expr) = 0;
-        virtual void visit_matrix(const matrix_expression& expr) = 0;
-        virtual void visit_var(const var_expression& expr) = 0;
-        virtual void visit_pow(const pow_expression& expr) = 0;
-        virtual void visit_inv(const inv_expression& expr) = 0;
-        virtual void visit_transpose(const transpose_expression& expr) = 0;
+        virtual void visit_add(add_expression& expr) = 0;
+        virtual void visit_mul(mul_expression& expr) = 0;
+        virtual void visit_unary(unary_expression& expr) = 0;
+        virtual void visit_call(call_expression& expr) = 0;
+        virtual void visit_literal(literal_expression& expr) = 0;
+        virtual void visit_index(index_expression& expr) = 0;
+        virtual void visit_matrix(matrix_expression& expr) = 0;
+        virtual void visit_var(var_expression& expr) = 0;
+        virtual void visit_pow(pow_expression& expr) = 0;
+        virtual void visit_inv(inv_expression& expr) = 0;
+        virtual void visit_transpose(transpose_expression& expr) = 0;
+    };
+
+    /**
+     * Registration of functions
+     */
+    class library
+    {
+    public:
+        const std::map<std::string, std::unique_ptr<function_info>>& functions() const
+        {
+            return _functions;
+        }
+
+        const function_info* find(const std::string& name) const;
+
+        bool find(const std::string& name, double& value) const;
+
+        void init();
+    private:
+        std::map<std::string, std::unique_ptr<function_info>> _functions;
+    };
+
+    /**
+     * Analyzes the results of the parser for errors before code generation.
+     */
+    class syntax_analyzer : public expression_visitor
+    {
+    public:
+        syntax_analyzer(logger log, library& lib)
+        : _log(log), _has_errors(false), _lib(lib)
+        {
+        }
+
+        virtual ~syntax_analyzer() = default;
+
+        bool has_errors() const
+        {
+            return _has_errors;
+        }
+
+        virtual void visit_add(add_expression& expr) override;
+        virtual void visit_mul(mul_expression& expr) override;
+        virtual void visit_unary(unary_expression& expr) override;
+        virtual void visit_call(call_expression& expr) override;
+        virtual void visit_literal(literal_expression& expr) override;
+        virtual void visit_index(index_expression& expr) override;
+        virtual void visit_matrix(matrix_expression& expr) override;
+        virtual void visit_var(var_expression& expr) override;
+        virtual void visit_pow(pow_expression& expr) override;
+        virtual void visit_inv(inv_expression& expr) override;
+        virtual void visit_transpose(transpose_expression& expr) override;
+
+    private:
+        logger _log;
+        bool _has_errors;
+        library& _lib;
     };
 
     /**
@@ -540,40 +872,68 @@ namespace calc
     {
     public:
         code_generator(
+            logger log,
+            library& lib,
             llvm::LLVMContext& context,
             llvm::Module& module,
-            llvm::IRBuilder<>& builder);
+            llvm::IRBuilder<>& builder,
+            llvm::BasicBlock* fail_block);
         code_generator(code_generator& parent);
         virtual ~code_generator() = default;
 
-        virtual void visit_add(const add_expression& expr) override;
-        virtual void visit_mul(const mul_expression& expr) override;
-        virtual void visit_unary(const unary_expression& expr) override;
-        virtual void visit_call(const call_expression& expr) override;
-        virtual void visit_literal(const literal_expression& expr) override;
-        virtual void visit_index(const index_expression& expr) override;
-        virtual void visit_matrix(const matrix_expression& expr) override;
-        virtual void visit_var(const var_expression& expr) override;
-        virtual void visit_pow(const pow_expression& expr) override;
-        virtual void visit_inv(const inv_expression& expr) override;
-        virtual void visit_transpose(const transpose_expression& expr) override;
+        virtual void visit_add(add_expression& expr) override;
+        virtual void visit_mul(mul_expression& expr) override;
+        virtual void visit_unary(unary_expression& expr) override;
+        virtual void visit_call(call_expression& expr) override;
+        virtual void visit_literal(literal_expression& expr) override;
+        virtual void visit_index(index_expression& expr) override;
+        virtual void visit_matrix(matrix_expression& expr) override;
+        virtual void visit_var(var_expression& expr) override;
+        virtual void visit_pow(pow_expression& expr) override;
+        virtual void visit_inv(inv_expression& expr) override;
+        virtual void visit_transpose(transpose_expression& expr) override;
 
         inline llvm::Value* result() { return _result; }
 
         void declare_externs();
 
     protected:
-        llvm::Value* visit_child(const expression& expr);
+        llvm::Value* visit_child(expression& expr);
+
+        llvm::Type* convert(value_type source, llvm::StructType* matrix_type);
+        llvm::FunctionType* convert(const function_type& source, llvm::StructType* matrix_type);
+        llvm::StructType* create_matrix_type();
+
+        void declare_error_helpers();
+        void declare_matrix_helpers(llvm::StructType* matrix_type);
+
+        void free_matrix(llvm::Value* m);
+        void break_on_fail();
+
+        void generate_add_scalar_scalar(llvm::Value* left, llvm::Value* right);
+        void generate_add_scalar_matrix(llvm::Value* left, llvm::Value* right);
+        void generate_add_matrix_scalar(llvm::Value* left, llvm::Value* right);
+        void generate_add_matrix_matrix(llvm::Value* left, llvm::Value* right);
+        void generate_sub_scalar_scalar(llvm::Value* left, llvm::Value* right);
+        void generate_sub_scalar_matrix(llvm::Value* left, llvm::Value* right);
+        void generate_sub_matrix_scalar(llvm::Value* left, llvm::Value* right);
+        void generate_sub_matrix_matrix(llvm::Value* left, llvm::Value* right);
+
+        void generate_mul_scalar_scalar(llvm::Value* left, llvm::Value* right);
+        void generate_mul_scalar_matrix(llvm::Value* left, llvm::Value* right);
+        void generate_mul_matrix_scalar(llvm::Value* left, llvm::Value* right);
+        void generate_mul_matrix_matrix(llvm::Value* left, llvm::Value* right);
+        void generate_div_scalar_scalar(llvm::Value* left, llvm::Value* right);
+        void generate_div_matrix_scalar(llvm::Value* left, llvm::Value* right);
 
     private:
-        static const char* UnaryExternFunctionNames[];
-        static const char* BinaryExternFunctionNames[];
-        static std::map<std::string, double> Constants;
-
+        logger _log;
+        library& _lib;
         llvm::LLVMContext& _context;
         llvm::Module& _module;
         llvm::IRBuilder<>& _builder;
         llvm::Value* _result;
+        llvm::BasicBlock* _fail_block;
     };
 
     /**
@@ -628,13 +988,60 @@ namespace calc
 #define DLLEXPORT
 #endif
 
+/**
+ * Internal representation of a matrix.
+ */
+typedef struct __matrix
+{
+    uint32_t rows;
+    uint32_t cols;
+    double data[0];
+} MATRIX;
+
 extern "C"
 {
+    // Error tracking.
+    DLLEXPORT int CALC_failed();
+    DLLEXPORT void CALC_fail(const char* message);
+    DLLEXPORT void CALC_clear_failure();
+    DLLEXPORT const char* CALC_get_failure();
+
+    // Supplemental scalar functions not available in the C runtime.
+
     DLLEXPORT double ln(double x);
     DLLEXPORT double sq(double x);
     DLLEXPORT double rad(double x);
     DLLEXPORT double deg(double x);
     DLLEXPORT double logn(double x, double y);
+
+    // Matrix functions used internally by the generated code.
+
+    DLLEXPORT MATRIX* MATRIX_alloc(uint32_t rows, uint32_t cols);
+    DLLEXPORT void MATRIX_free(MATRIX* m);
+    DLLEXPORT double MATRIX_get(MATRIX* m, uint32_t row, uint32_t col);
+    DLLEXPORT void MATRIX_set(MATRIX* m, uint32_t row, uint32_t col, double value);
+
+    DLLEXPORT MATRIX* MATRIX_add(MATRIX* left, MATRIX* right);
+    DLLEXPORT MATRIX* MATRIX_adds(MATRIX* left, double right);
+    DLLEXPORT MATRIX* MATRIX_sub(MATRIX* left, MATRIX* right);
+    DLLEXPORT MATRIX* MATRIX_subs(MATRIX* left, double right);
+    DLLEXPORT MATRIX* MATRIX_ssub(double left, MATRIX* right);
+    DLLEXPORT MATRIX* MATRIX_neg(MATRIX* m);
+    DLLEXPORT MATRIX* MATRIX_mul(MATRIX* left, MATRIX* right);
+    DLLEXPORT MATRIX* MATRIX_muls(MATRIX* left, double right);
+    DLLEXPORT MATRIX* MATRIX_divs(MATRIX* left, double right);
+
+    // Matrix functions exposed to the calculator language.
+    DLLEXPORT double MATRIX_det(MATRIX* m);
+    DLLEXPORT MATRIX* MATRIX_transpose(MATRIX* m);
+    DLLEXPORT MATRIX* MATRIX_inv(MATRIX* m);
+    DLLEXPORT MATRIX* MATRIX_id(double x);
+    DLLEXPORT MATRIX* MATRIX_row(MATRIX* m, double index);
+    DLLEXPORT MATRIX* MATRIX_col(MATRIX* m, double index);
+    DLLEXPORT MATRIX* MATRIX_zero(MATRIX* m, double r, double c);
+    DLLEXPORT double MATRIX_rows(MATRIX* m);
+    DLLEXPORT double MATRIX_cols(MATRIX* m);
+    DLLEXPORT MATRIX* MATRIX_augment(MATRIX* m1, MATRIX* m2);
 }
 
 #endif // __CALCDEMO_HPP__

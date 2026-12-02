@@ -20,7 +20,7 @@ expression_type transpose_expression::type() const
     return expression_type::EXPRESSION_TRANSPOSE;
 }
 
-void transpose_expression::accept(expression_visitor& v) const
+void transpose_expression::accept(expression_visitor& v)
 {
     v.visit_transpose(*this);
 }

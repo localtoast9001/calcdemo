@@ -20,7 +20,7 @@ expression_type inv_expression::type() const
     return expression_type::EXPRESSION_INV;
 }
 
-void inv_expression::accept(expression_visitor& v) const
+void inv_expression::accept(expression_visitor& v)
 {
     v.visit_inv(*this);
 }

@@ -14,7 +14,7 @@ expression_type mul_expression::type() const
     return EXPRESSION_MUL;
 }
 
-void mul_expression::accept(expression_visitor& v) const
+void mul_expression::accept(expression_visitor& v)
 {
     v.visit_mul(*this);
 }

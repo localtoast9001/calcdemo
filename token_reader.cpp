@@ -10,8 +10,18 @@
 using namespace std;
 using namespace calc;
 
-token_reader::token_reader(istream& inner)
-: _inner(inner), _loc("--")
+token_reader::token_reader(
+    istream& inner,
+    logger log)
+: _inner(inner, source_location::Default), _log(log)
+{
+}
+
+token_reader::token_reader(
+    istream& inner,
+    logger log,
+    const source_location& loc)
+: _inner(inner, loc), _log(log)
 {
 }
 
@@ -38,6 +48,11 @@ unique_ptr<token> token_reader::inner_read()
 {
     skip_whitespace();
     int ch = _inner.peek();
+    if (ch < 0)
+    {
+        return nullptr;
+    }
+
     if (is_identifier_start(ch))
     {
         return read_identifier();
@@ -53,7 +68,7 @@ unique_ptr<token> token_reader::inner_read()
         return read_symbol();
     }
 
-    // TODO: Error handling.
+    log()(_inner.loc(), "error: unsupported char.");
     return nullptr;
 }
 
@@ -80,7 +95,7 @@ unique_ptr<token> token_reader::read_identifier()
         ch = _inner.peek();
     }
 
-    return make_unique<token>(token::identifier(_loc, text));
+    return make_unique<token>(token::identifier(_inner.loc(), text));
 }
 
 unique_ptr<token> token_reader::read_number()
@@ -155,7 +170,7 @@ unique_ptr<token> token_reader::read_number()
     double value = (double)frac / (double)divisor;
     value += i;
     value *= pow(10, exp);
-    return make_unique<token>(token::number(_loc, value, text));
+    return make_unique<token>(token::number(_inner.loc(), value, text));
 }
 
 unique_ptr<token> token_reader::read_symbol()
@@ -163,7 +178,7 @@ unique_ptr<token> token_reader::read_symbol()
     int ch = _inner.get();
     string text;
     text.push_back((char)ch);
-    return make_unique<token>(token::symbol(_loc, text));
+    return make_unique<token>(token::symbol(_inner.loc(), text));
 }
 
 bool token_reader::is_identifier_start(int ch)
@@ -201,4 +216,33 @@ bool token_reader::is_symbol(int ch)
         default:
             return false;
     }
+}
+
+int token_reader::istream_wrapper::peek()
+{
+    return _inner.peek();
+}
+
+int token_reader::istream_wrapper::get()
+{
+    int ch = _inner.get();
+    if (ch > 0)
+    {
+        if (ch == '\n')
+        {
+            _line++;
+            _col = 1;
+        }
+        else
+        {
+            _col++;
+        }
+    }
+
+    return ch;
+}
+
+source_location token_reader::istream_wrapper::loc() const
+{
+    return source_location(_loc.file(), _line, _col);
 }

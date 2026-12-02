@@ -137,7 +137,7 @@ unique_ptr<expression> parser::parse_pow()
         {
             if (exp_unary->operand()->type() == expression_type::EXPRESSION_LITERAL)
             {
-                const literal_expression* exp_value = static_cast<const literal_expression*>(exp_unary->operand().get());
+                const literal_expression* exp_value = static_cast<const literal_expression*>(exp_unary->operand());
                 // look for 1 by itself instead of comparing floating point values or allowing 1.0 01.00 etc...
                 if (exp_value->start().text() == "1")
                 {
@@ -159,6 +159,7 @@ unique_ptr<expression> parser::parse_unary()
     auto start = _reader.peek();
     if (!start)
     {
+        log()(_reader.loc(), "error: unexpected end of stream.");
         return nullptr;
     }
 
@@ -191,10 +192,8 @@ unique_ptr<expression> parser::parse_unary()
             return nullptr;
         }
 
-        tok = _reader.read();
-        if (!tok || !tok->is_symbol(')'))
+        if (!expect(')'))
         {
-            // TODO: error.
             return nullptr;
         }
     }
@@ -214,7 +213,7 @@ unique_ptr<expression> parser::parse_unary()
     }
     else
     {
-        // TODO: error.
+        log()(start->location(), "error: unexpected token.");
     }
 
     if (!value)
@@ -271,13 +270,11 @@ unique_ptr<expression> parser::parse_call_or_var()
         }
     }
 
-    if (!tok || !tok->is_symbol(')'))
+    if (!expect(')'))
     {
-        // TODO: expect ')'.
         return nullptr;
     }
 
-    _reader.read();
     return make_unique<call_expression>(
         *start,
         start->text(),
@@ -326,10 +323,8 @@ unique_ptr<expression> parser::parse_matrix()
         }
     }
 
-    tok = _reader.read();
-    if (!tok || !tok->is_symbol(']'))
+    if (!expect(']'))
     {
-        // TODO: error.
         return nullptr;
     }
 
@@ -365,8 +360,7 @@ unique_ptr<expression> parser::parse_index(unique_ptr<expression>&& m)
         }
     }
 
-    tok = _reader.read();
-    if (!tok || !tok->is_symbol(']'))
+    if (!expect(']'))
     {
         return nullptr;
     }
@@ -375,4 +369,17 @@ unique_ptr<expression> parser::parse_index(unique_ptr<expression>&& m)
         m->start(), 
         std::move(m),
         std::move(indices));
+}
+
+bool parser::expect(char sym)
+{
+    auto tok = _reader.read();
+    if (tok && tok->is_symbol(sym))
+    {
+        return true;
+    }
+
+    log()(tok ? tok->location() : _reader.loc(), "error: expected '" + string(1, sym) + "'.");
+
+    return false;
 }

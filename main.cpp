@@ -23,7 +23,7 @@ public:
     {
     }
 
-    virtual void visit_add(const add_expression& expr) override
+    virtual void visit_add(add_expression& expr) override
     {
         _os << indent() << (expr.op() == add_operator::ADD_OPERATOR_ADD ? '+' : '-') << endl;
         _indent++;
@@ -32,7 +32,7 @@ public:
         _indent--;
     }
 
-    virtual void visit_mul(const mul_expression& expr) override
+    virtual void visit_mul(mul_expression& expr) override
     {
         char op_char = '?';
         switch(expr.op())
@@ -55,7 +55,7 @@ public:
         _indent--;
     }
 
-    virtual void visit_unary(const unary_expression& expr) override
+    virtual void visit_unary(unary_expression& expr) override
     {
         char op_char = expr.op() == unary_operator:: UNARY_OPERATOR_PLUS ? '+' : '-';
         _os << indent() << op_char << endl;
@@ -64,7 +64,7 @@ public:
         _indent--;
     }
 
-    virtual void visit_call(const call_expression& expr) override
+    virtual void visit_call(call_expression& expr) override
     {
         _os << indent() << expr.function_name() << endl;
         _indent++;
@@ -76,12 +76,12 @@ public:
         _indent--;
     }
 
-    virtual void visit_literal(const literal_expression& expr) override
+    virtual void visit_literal(literal_expression& expr) override
     {
         _os << indent() << expr.value() << endl;
     }
     
-    virtual void visit_index(const index_expression& expr) override
+    virtual void visit_index(index_expression& expr) override
     {
         _os << indent() << "index" << endl;
         _indent++;
@@ -100,7 +100,7 @@ public:
         _indent--;
     }
 
-    virtual void visit_matrix(const matrix_expression& expr) override
+    virtual void visit_matrix(matrix_expression& expr) override
     {
         int row_count = expr.rows().size();
         int col_count = row_count > 0 ? expr.rows().begin()->size() : 0;
@@ -122,12 +122,12 @@ public:
         _indent--;
     }
 
-    virtual void visit_var(const var_expression& expr) override
+    virtual void visit_var(var_expression& expr) override
     {
         _os << indent() << expr.identifier() << endl;
     }
 
-    virtual void visit_pow(const pow_expression& expr) override
+    virtual void visit_pow(pow_expression& expr) override
     {
         _os << indent() << "pow" << endl;
         _indent++;
@@ -136,7 +136,7 @@ public:
         _indent--;
     }
 
-    virtual void visit_inv(const inv_expression& expr) override
+    virtual void visit_inv(inv_expression& expr) override
     {
         _os << indent() << "inv" << endl;
         _indent++;
@@ -144,7 +144,7 @@ public:
         _indent--;
     }
 
-    virtual void visit_transpose(const transpose_expression& expr) override
+    virtual void visit_transpose(transpose_expression& expr) override
     {
         _os << indent() << "transpose" << endl;
         _indent++;
@@ -175,10 +175,12 @@ private:
     }
 };
 
+void message_log(const source_location& loc, const string& text);
 bool run(const string& line);
-bool run_parsed(const expression* root);
+bool run_parsed(expression* root);
 Function* gen_calc_main(
-    const expression* root,
+    library& lib,
+    expression* root,
     LLVMContext& context,
     Module& module,
     IRBuilder<>& builder);
@@ -215,7 +217,7 @@ int main(int argc, const char* argv[])
 bool run(const string& line)
 {
     stringstream ss(line);
-    token_reader reader(ss);
+    token_reader reader(ss, message_log);
     parser p(reader);
 
     auto root = p.parse();
@@ -232,7 +234,7 @@ bool run(const string& line)
     return run_parsed(root.get());
 }
 
-bool run_parsed(const expression* root)
+bool run_parsed(expression* root)
 {
     unique_ptr<LLVMContext> context = make_unique<LLVMContext>();
     unique_ptr<Module> module = make_unique<Module>("calc demo", *context);
@@ -241,7 +243,20 @@ bool run_parsed(const expression* root)
     module->setTargetTriple(jit->target_triple());
     module->setDataLayout(jit->data_layout());
 
+    library lib;
+    lib.init();
+
+    syntax_analyzer analyzer(message_log, lib);
+    analyzer.visit(*root);
+    if (analyzer.has_errors())
+    {
+        return false;
+    }
+
+    value_type calc_main_rt = root->result_type();
+
     Function* calc_main_fn = gen_calc_main(
+        lib,
         root,
         *context,
         *module,
@@ -257,27 +272,65 @@ bool run_parsed(const expression* root)
     ExitOnErr(jit->add_module(std::move(tsm), rt));
 
     auto expr_sym = ExitOnErr(jit->lookup("calc_main"));
-    double (*func)() = expr_sym.toPtr<double (*)()>();
 
-    double result = func();
-    cout << "= " << result << endl;
+    if (calc_main_rt == value_type::VALUE_TYPE_SCALAR)
+    {
+        double (*func)() = expr_sym.toPtr<double (*)()>();
+
+        double result = func();
+        if (CALC_failed())
+        {
+            cerr << CALC_get_failure() << endl;
+            CALC_clear_failure();
+            return true;
+        }
+        cout << "= " << result << endl;
+    }
+    else
+    {
+        MATRIX* (*func)() = expr_sym.toPtr<MATRIX* (*)()>();
+        MATRIX* result = func();
+        if (CALC_failed())
+        {
+            cerr << CALC_get_failure() << endl;
+            CALC_clear_failure();
+            return true;
+        }
+
+        cout << "= " << result->rows << "x" << result->cols << " [" << endl;
+        for (int r = 0; r < result->rows; r++)
+        {
+            for (int c = 0; c < result->cols; c++)
+            {
+                cout << MATRIX_get(result, r, c) << "\t";
+            }
+
+            cout << endl;
+        }
+
+        cout << "]" << endl;
+        MATRIX_free(result);
+    }
 
     return true;
 }
 
 Function* gen_calc_main(
-    const expression* root,
+    library& lib,
+    expression* root,
     LLVMContext& context,
     Module& module,
     IRBuilder<>& builder)
 {
-    code_generator gen(context, module, builder);
-    gen.declare_externs();
+    value_type result_type = root->result_type();
+    Type* calc_main_rt = result_type == value_type::VALUE_TYPE_MATRIX ?
+        PointerType::get(context, 0) :
+        Type::getDoubleTy(context);
 
     // Create a 'calc_main' function.
     vector<Type*> calc_main_arg_types;
     FunctionType* calc_main_ft = FunctionType::get(
-        Type::getDoubleTy(context), 
+        calc_main_rt, 
         calc_main_arg_types, 
         false);
     Function* calc_main_fn = Function::Create(
@@ -287,6 +340,10 @@ Function* gen_calc_main(
         &module);
     BasicBlock *bb = BasicBlock::Create(context, "entry", calc_main_fn);
     builder.SetInsertPoint(bb);
+
+    BasicBlock* fail_block = BasicBlock::Create(context, "fail");
+    code_generator gen(message_log, lib, context, module, builder, fail_block);
+    gen.declare_externs();
 
     // Fill in the function body.
     gen.visit(*root);
@@ -299,7 +356,20 @@ Function* gen_calc_main(
 
     builder.CreateRet(result);
 
+    // fill in the error block.
+    calc_main_fn->insert(calc_main_fn->end(), fail_block);
+    builder.SetInsertPoint(fail_block);
+    Value* fail_result = result_type == value_type::VALUE_TYPE_MATRIX ?
+        ConstantPointerNull::getNullValue(PointerType::get(context, 0)) :
+        ConstantFP::get(context, APFloat(0.0));
+    builder.CreateRet(fail_result);
+
     verifyFunction(*calc_main_fn);
 
     return calc_main_fn;
+}
+
+void message_log(const source_location& loc, const string& text)
+{
+    cerr << loc.to_string() << ":" << text << endl;
 }

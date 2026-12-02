@@ -21,7 +21,7 @@ expression_type pow_expression::type() const
     return expression_type::EXPRESSION_POW;
 }
 
-void pow_expression::accept(expression_visitor& v) const
+void pow_expression::accept(expression_visitor& v)
 {
     v.visit_pow(*this);
 }

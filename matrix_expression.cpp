@@ -20,7 +20,7 @@ expression_type matrix_expression::type() const
     return expression_type::EXPRESSION_MATRIX;
 }
 
-void matrix_expression::accept(expression_visitor& v) const
+void matrix_expression::accept(expression_visitor& v)
 {
     v.visit_matrix(*this);
 }
