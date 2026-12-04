@@ -2,7 +2,7 @@
  * Copyright (c) Jon Rowlett. All rights reserved.
  */
 
-#include "calcdemo.hpp"
+#include "calclang.hpp"
 
 using namespace calc;
 using namespace std;

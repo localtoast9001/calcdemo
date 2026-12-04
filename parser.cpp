@@ -3,7 +3,7 @@
  * @file parser.cpp
  * Implementation of the parser class.
  */
-#include "calcdemo.hpp"
+#include "calclang.hpp"
 #include <list>
 
 using namespace std;

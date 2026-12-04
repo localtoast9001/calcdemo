@@ -3,7 +3,7 @@
  * @file token_reader.cpp
  * Implementation of the token_reader class.
  */
-#include "calcdemo.hpp"
+#include "calclang.hpp"
 #include <istream>
 #include <cmath>
 

@@ -4,7 +4,7 @@
  * Implementation of the token class.
  */
 
-#include "calcdemo.hpp"
+#include "calclang.hpp"
 
 using namespace calc;
 using namespace std;

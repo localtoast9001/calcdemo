@@ -4,6 +4,7 @@
  * Main entry point for the application.
  */
 #include "calcdemo.hpp"
+#include "runtime.h"
 #include <iostream>
 #include <fstream>
 #include <sstream>

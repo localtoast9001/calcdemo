@@ -3,12 +3,15 @@
  * @file runtime.cpp
  * Runtime support for the calculator.
  */
-#include "calcdemo.hpp"
+#include "runtime.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <limits>
 #include <memory>
+#include <string>
+
 
 std::string ErrorMessage;
 

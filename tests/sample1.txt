@@ -1,0 +1,55 @@
+x = 1;
+y = 1;
+
+x + y
+
+======
+function sq(x) {
+    x * x
+}
+
+function dotp(x[], y[]) {
+    r = x * y^T;
+    r[0, 0]
+}
+
+0
+
+======
+
+sq = function(x) { x * x; }
+
+rot2d = function(t) {
+    [
+        cos(t), -sin(t), 0;
+        sin(t), cos(t), 0;
+        0, 0, 1
+    ]
+}
+
+translate2d = function(x, y) {
+    [
+        1, 0, x;
+        0, 1, y;
+        0, 0, 1
+    ]
+}
+
+scale2d = function(s) {
+    [
+        s, 0, 0;
+        0, s, 0;
+        0, 0, 1
+    ]
+}
+
+b = where(a, function(r, c) { r < 2 })
+
+c = if (x < 0) -x else x;
+a || b && c == 4 && !d
+
+one = function(r, c) zero(r, c) + 1
+
+lr = function(m[], f[](x, y)) augment(m, f(rows(m), cols(m)));
+
+function(x[], y()()[] ) : []

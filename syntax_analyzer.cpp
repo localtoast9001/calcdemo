@@ -3,7 +3,7 @@
  * @file syntax_analyzer.cpp
  * Implementation of the syntax_analyzer class.
  */
-#include "calcdemo.hpp"
+#include "calclang.hpp"
 
 using namespace std;
 using namespace calc;

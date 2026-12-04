@@ -3,12 +3,12 @@
  * @file library.cpp
  * Implementation of the library class.
  */
-#include "calcdemo.hpp"
+#include "calclang.hpp"
 #include <cmath>
+#include <map>
 
 using namespace std;
 using namespace calc;
-using namespace llvm;
 
 class fn_reg
 {

@@ -3,7 +3,7 @@
  * @file pow_expression.cpp
  * Implementation of the pow_expression class.
  */
-#include "calcdemo.hpp"
+#include "calclang.hpp"
 
 using namespace std;
 using namespace calc;

@@ -3,7 +3,7 @@
  * @file literal_expression.cpp
  * Implementation of the literal_expression class.
  */
-#include "calcdemo.hpp"
+#include "calclang.hpp"
 
 using namespace std;
 using namespace calc;
