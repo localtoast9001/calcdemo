@@ -13,6 +13,7 @@
 #include <list>
 #include <functional>
 #include <map>
+#include "stdhelp.hpp"
 
 namespace calc
 {
@@ -62,6 +63,18 @@ namespace calc
         TOKEN_IDENTIFIER,
         TOKEN_NUMBER,
         TOKEN_SYMBOL,
+        TOKEN_KEYWORD,
+    };
+
+    /**
+     * Represents a specific keyword.
+     */
+    enum keyword_value
+    {
+        KEYWORD_NONE = 0,
+        KEYWORD_ELSE,
+        KEYWORD_FUNCTION,
+        KEYWORD_IF,
     };
 
     /**
@@ -80,22 +93,31 @@ namespace calc
         static token identifier(const source_location& location, const std::string& text);
         static token number(const source_location& location, double value, const std::string& original_text);
         static token symbol(const source_location& location, const std::string& text);
+        static token keyword(const source_location& location, keyword_value value, const std::string& text);
 
         const source_location& location() const { return _location; }
         token_type type() const { return _type; }
         const std::string& text() const { return _text; }
         double value() const { return _value; }
+        keyword_value keyword() const { return _keyword; }
 
         bool is_symbol(char sym) const;
+        bool is_symbol(const std::string& sym) const;
 
     private:
-        token(const source_location& location, token_type type, const std::string& text, double value)
-            : _location(location), _type(type), _text(text), _value(value) {}
+        token(
+            const source_location& location,
+            token_type type,
+            const std::string& text,
+            double value,
+            keyword_value key = keyword_value::KEYWORD_NONE)
+            : _location(location), _type(type), _text(text), _value(value), _keyword(key) {}
 
         source_location _location;
         token_type _type;
         std::string _text;
         double _value;
+        keyword_value _keyword;
     };
 
     /**
@@ -106,6 +128,8 @@ namespace calc
         VALUE_TYPE_NONE = 0,
         VALUE_TYPE_SCALAR,
         VALUE_TYPE_MATRIX,
+        VALUE_TYPE_DELEGATE,
+        VALUE_TYPE_BOOL,
     };
 
     /**
@@ -226,11 +250,34 @@ namespace calc
     };
 
     /**
+     * @brief base class of all nodes in the AST.
+     */
+    class parse_node
+    {
+    public:
+        virtual ~parse_node() = default;
+        
+        inline const token& start() const { return _start; }
+
+    protected:
+        parse_node(const token& start)
+        : _start(start)
+        {
+        }
+
+    private:
+        token _start;
+    };
+
+    /**
      * Represents the type of an expression in the parse tree.
      */
     enum expression_type
     {
         EXPRESSION_NONE = 0,
+        EXPRESSION_OR,
+        EXPRESSION_AND,
+        EXPRESSION_CMP,
         EXPRESSION_ADD,
         EXPRESSION_MUL,
         EXPRESSION_POW,
@@ -242,17 +289,19 @@ namespace calc
         EXPRESSION_INDEX,
         EXPRESSION_MATRIX,
         EXPRESSION_VAR,
+        EXPRESSION_IF,
+        EXPRESSION_BLOCK,
+        EXPRESSION_FUNCTION,
+        EXPRESSION_RANGE,
     };
 
     /**
      * Abstract base class for expressions in the parse tree.
      */
-    class expression
+    class expression : public parse_node
     {
     public:
         virtual ~expression() = default;
-
-        inline const token& start() const { return _start; }
 
         virtual expression_type type() const = 0;
         virtual void accept(expression_visitor& v) = 0;
@@ -271,8 +320,360 @@ namespace calc
         expression(const token& start);
 
     private:
-        token _start;
         value_type _result_type;
+    };
+
+    /**
+     * @brief Abstract base class of all binary expressions.
+     */
+    class binary_expression : public expression
+    {
+    public:
+        const expression* left() const { return _left.get(); }
+        expression* left() { return _left.get(); }
+        const expression* right() const { return _right.get(); }
+        expression* right() { return _right.get(); }
+
+    protected:
+        binary_expression(
+            const token& start,
+            std::unique_ptr<expression>&& left,
+            std::unique_ptr<expression>&& right)
+        : expression(start), _left(std::move(left)), _right(std::move(right))
+        {
+        }
+
+        virtual ~binary_expression() = default;
+        
+    private:
+        std::unique_ptr<expression> _left;
+        std::unique_ptr<expression> _right;
+    };
+
+    enum statement_type
+    {
+        STATEMENT_ASSIGN = 0,
+    };
+
+    class statement_visitor;
+
+    /**
+     * @brief base class of all statements.
+     */
+    class statement : public parse_node
+    {
+    public:
+        virtual ~statement() = default;
+
+        virtual statement_type type() const = 0;
+        virtual void accept(statement_visitor& v) = 0;
+
+    protected:
+        statement(const token& start)
+        : parse_node(start)
+        {
+        }
+    };
+
+    /**
+     * @brief Assigns a variable to an expression.
+     */
+    class assign_statement : public statement
+    {
+    public:
+        assign_statement(
+            const token& start,
+            const std::string& var_name,
+            std::unique_ptr<expression>&& value)
+        : statement(start), _var_name(var_name), _value(std::move(value))
+        {
+        }
+        
+        virtual ~assign_statement() = default;
+
+        virtual statement_type type() const;
+        virtual void accept(statement_visitor& v);
+
+        const std::string& var_name() const
+        {
+            return _var_name;
+        }
+
+        expression* value()
+        {
+            return _value.get();
+        }
+
+        const expression* value() const
+        {
+            return _value.get();
+        }
+
+    private:
+        std::string _var_name;
+        std::unique_ptr<expression> _value;
+    };
+
+    /**
+     * @brief Interface for visitor pattern for statements used by syntax analysis and code generation.
+     */
+    class statement_visitor
+    {
+    public:
+        virtual ~statement_visitor() = default;
+
+        inline void visit(statement& s)
+        {
+            s.accept(*this);
+        }
+
+        virtual void visit_assign(assign_statement& s) = 0;
+    };
+
+    /**
+     * @brief The top-level parsed program or the contents within a block expression.
+     */
+    class block_body
+    {
+    public:
+        block_body(
+            std::list<std::unique_ptr<statement>>&& statements,
+            std::unique_ptr<expression>&& final);
+
+        ~block_body() = default;
+
+        inline const expression* final() const
+        {
+            return _final.get();
+        }
+
+        inline expression* final()
+        {
+            return _final.get();
+        }
+
+        stdhelp::enumerable<statement> statements()
+        {
+            return _statements;
+        }
+
+        stdhelp::const_enumerable<statement> statements() const
+        {
+            return _statements;
+        }
+
+    private:
+        std::list<std::unique_ptr<statement>> _statements;
+        std::unique_ptr<expression> _final;
+    };
+
+    /**
+     * An expression for a block of statements and a final expression enclosed in '{}'.
+     */
+    class block_expression : public expression
+    {
+    public:
+        block_expression(
+            const token& start,
+            std::unique_ptr<block_body>&& body)
+        : expression(start), _body(std::move(body))
+        {
+        }
+
+        virtual ~block_expression() = default;
+
+        virtual expression_type type() const override;
+        virtual void accept(expression_visitor& v) override;
+
+        block_body& body()
+        {
+            return *_body;
+        }
+
+        const block_body& body() const
+        {
+            return *_body;
+        }
+
+    private:
+        std::unique_ptr<block_body> _body;
+    };
+
+    /**
+     * Expression that branches based on a condition.
+     */
+    class if_expression : public expression
+    {
+    public:
+        if_expression(
+            const token& start,
+            std::unique_ptr<expression>&& condition,
+            std::unique_ptr<expression>&& then,
+            std::unique_ptr<expression>&& else_branch)
+        : 
+            expression(start), 
+            _condition(std::move(condition)),
+            _then(std::move(then)),
+            _else(std::move(else_branch))
+        {
+        }
+
+        virtual ~if_expression() = default;
+
+        virtual expression_type type() const override;
+        virtual void accept(expression_visitor& v) override;
+
+        expression* condition()
+        {
+            return _condition.get();
+        }
+
+        const expression* condition() const
+        {
+            return _condition.get();
+        }
+
+        expression* then()
+        {
+            return _then.get();
+        }
+
+        const expression* then() const
+        {
+            return _then.get();
+        }
+
+        expression* else_branch()
+        {
+            return _else.get();
+        }
+
+        const expression* else_branch() const
+        {
+            return _else.get();
+        }
+
+    private:
+        std::unique_ptr<expression> _condition;
+        std::unique_ptr<expression> _then;
+        std::unique_ptr<expression> _else;
+    };
+
+    class param_list;
+
+    /**
+     * A parameter declaration in a function expression.
+     */
+    class param_decl : public parse_node
+    {
+    public:
+        param_decl(
+            const token& start,
+            const std::string& name,
+            bool has_matrix_qual,
+            std::list<std::unique_ptr<param_list>>&& func_quals)
+        :
+            parse_node(start), 
+            _name(name),
+            _has_matrix_qualifier(has_matrix_qual), 
+            _function_qualifiers(std::move(func_quals))
+        {            
+        }
+        
+        virtual ~param_decl() = default;
+
+        const std::string& name() const
+        {
+            return _name;
+        }
+
+        bool has_matrix_qualifier() const
+        {
+            return _has_matrix_qualifier;
+        }
+
+        stdhelp::const_enumerable<param_list> function_qualifiers() const
+        {
+            return _function_qualifiers;
+        }
+
+    private:
+        std::string _name;
+        bool _has_matrix_qualifier;
+        std::list<std::unique_ptr<param_list>> _function_qualifiers;
+    };
+
+    /**
+     * @brief list of parameter declarations.
+     */
+    class param_list : public parse_node
+    {
+    public:
+        param_list(
+            const token& start,
+            std::list<std::unique_ptr<param_decl>>&& params)
+        : parse_node(start), _params(std::move(params))
+        {
+        }
+
+        virtual ~param_list() = default;
+
+        stdhelp::enumerable<param_decl> params()
+        {
+            return _params;
+        }
+
+        stdhelp::const_enumerable<param_decl> params() const
+        {
+            return _params;
+        }
+    
+    private:
+        std::list<std::unique_ptr<param_decl>> _params;
+    };
+
+    /**
+     * Expression that defines a function.
+     */
+    class function_expression : public expression
+    {
+    public:
+        function_expression(
+            const token& start,
+            std::unique_ptr<param_list>&& params,
+            std::unique_ptr<expression>&& body)
+        : expression(start), _params(std::move(params)), _body(std::move(body))
+        {
+        }
+
+        virtual ~function_expression() = default;
+
+        virtual expression_type type() const override;
+        virtual void accept(expression_visitor& v) override;
+
+        param_list* params()
+        {
+            return _params.get();
+        }
+
+        const param_list* params() const
+        {
+            return _params.get();
+        }
+
+        expression* body()
+        {
+            return _body.get();
+        }
+
+        const expression* body() const
+        {
+            return _body.get();
+        }
+
+    private:
+        std::unique_ptr<param_list> _params;
+        std::unique_ptr<expression> _body;
     };
 
     enum add_operator
@@ -284,7 +685,7 @@ namespace calc
     /**
      * An expression for addition or subtraction of two terms.
      */
-    class add_expression : public expression
+    class add_expression : public binary_expression
     {
     public:
         add_expression(
@@ -292,21 +693,19 @@ namespace calc
             add_operator op,
             std::unique_ptr<expression>&& left,
             std::unique_ptr<expression>&& right)
-            : expression(start), _op(op), _left(std::move(left)), _right(std::move(right)) {}
+            : binary_expression(start, std::move(left), std::move(right)), _op(op)
+        {
+        }
+
+        virtual ~add_expression() = default;
 
         virtual expression_type type() const override;
         virtual void accept(expression_visitor& v) override;
 
-        const expression* left() const { return _left.get(); }
-        expression* left() { return _left.get(); }
-        const expression* right() const { return _right.get(); }
-        expression* right() { return _right.get(); }
         add_operator op() const { return _op; }
 
     private:
         add_operator _op;
-        std::unique_ptr<expression> _left;
-        std::unique_ptr<expression> _right;
     };
 
     enum mul_operator
@@ -319,7 +718,7 @@ namespace calc
     /**
      * An expression for multiplication, division, or modulo of two factors.
      */
-    class mul_expression : public expression
+    class mul_expression : public binary_expression
     {
     public:
         mul_expression(
@@ -327,21 +726,17 @@ namespace calc
             mul_operator op,
             std::unique_ptr<expression>&& left,
             std::unique_ptr<expression>&& right)
-            : expression(start), _op(op), _left(std::move(left)), _right(std::move(right)) {}
+            : binary_expression(start, std::move(left), std::move(right)), _op(op)
+        {
+        }
 
         virtual expression_type type() const override;
         virtual void accept(expression_visitor& v) override;
 
-        const expression* left() const { return _left.get(); }
-        expression* left() { return _left.get(); }
-        const expression* right() const { return _right.get(); }
-        expression* right() { return _right.get(); }
         mul_operator op() const { return _op; }
 
     private:
         mul_operator _op;
-        std::unique_ptr<expression> _left;
-        std::unique_ptr<expression> _right;
     };
 
     /**
@@ -440,10 +835,55 @@ namespace calc
         std::unique_ptr<expression> _operand;
     };
 
+    /**
+     * An expression for a range of scalar values.
+     */
+    class range_expression : public expression
+    {
+    public:
+        range_expression(
+            const token& start,
+            std::unique_ptr<expression>&& from,
+            std::unique_ptr<expression>&& to)
+        : expression(start), _from(std::move(from)), _to(std::move(to))
+        {
+        }
+
+        virtual ~range_expression() = default;
+
+        virtual expression_type type() const override;
+        virtual void accept(expression_visitor& v) override;
+
+        expression* from()
+        {
+            return _from.get();
+        }
+
+        const expression* from() const
+        {
+            return _from.get();
+        }
+
+        expression* to()
+        {
+            return _to.get();
+        }
+
+        const expression* to() const
+        {
+            return _to.get();
+        }
+
+    private:
+        std::unique_ptr<expression> _from;
+        std::unique_ptr<expression> _to;
+    };
+
     enum unary_operator
     {
         UNARY_OPERATOR_PLUS = 0,
         UNARY_OPERATOR_NEG,
+        UNARY_OPERATOR_NOT,
     };
 
     /**
@@ -642,6 +1082,82 @@ namespace calc
     };
 
     /**
+     * @brief Logical Or (||) binary expression.
+     */
+    class or_expression : public binary_expression
+    {
+    public:
+        or_expression(
+            const token& start, 
+            std::unique_ptr<expression>&& left,
+            std::unique_ptr<expression>&& right)
+        : binary_expression(start, std::move(left), std::move(right))
+        {
+        }
+
+        virtual ~or_expression() = default;
+        virtual expression_type type() const override;
+        virtual void accept(expression_visitor& v) override;
+    };
+
+    /**
+     * @brief Logical And (&&) binary expression.
+     */
+    class and_expression : public binary_expression
+    {
+    public:
+        and_expression(
+            const token& start, 
+            std::unique_ptr<expression>&& left,
+            std::unique_ptr<expression>&& right)
+        : binary_expression(start, std::move(left), std::move(right))
+        {
+        }
+
+        virtual ~and_expression() = default;
+        virtual expression_type type() const override;
+        virtual void accept(expression_visitor& v) override;
+    };
+
+    enum cmp_operator
+    {
+        CMP_OPERATOR_EQ = 0, // '=='
+        CMP_OPERATOR_NE, // '!='
+        CMP_OPERATOR_LT, // '<'
+        CMP_OPERATOR_LE, // '<='
+        CMP_OPERATOR_GT, // '>'
+        CMP_OPERATOR_GE, // '>='
+    };
+
+    /**
+     * @brief Comparison expression.
+     */
+    class cmp_expression : public binary_expression
+    {
+    public:
+        cmp_expression(
+            const token& start,
+            cmp_operator op,
+            std::unique_ptr<expression>&& left,
+            std::unique_ptr<expression>&& right)
+        : binary_expression(start, std::move(left), std::move(right)), _op(op)
+        {
+        }
+
+        virtual ~cmp_expression() = default;
+        virtual expression_type type() const override;
+        virtual void accept(expression_visitor& v) override;
+
+        cmp_operator op() const
+        {
+            return _op;
+        }
+
+    private:
+        cmp_operator _op;
+    };
+
+    /**
      * Function type for logging messsages.
      */
     typedef std::function<void(const source_location&, const std::string&)> logger;
@@ -732,7 +1248,7 @@ namespace calc
         parser(token_reader& reader);
         ~parser() = default;
 
-        std::unique_ptr<expression> parse();
+        std::unique_ptr<block_body> parse();
 
         inline logger& log()
         {
@@ -743,7 +1259,15 @@ namespace calc
         token_reader& _reader;
 
         bool expect(char sym);
+        bool expect_keyword(keyword_value keyword);
 
+        std::unique_ptr<expression> parse_expression();
+
+        std::unique_ptr<block_body> parse_block_body();
+
+        std::unique_ptr<expression> parse_or();
+        std::unique_ptr<expression> parse_and();
+        std::unique_ptr<expression> parse_cmp();
         std::unique_ptr<expression> parse_add();
         std::unique_ptr<expression> parse_mul();
         std::unique_ptr<expression> parse_pow();
@@ -751,7 +1275,14 @@ namespace calc
         std::unique_ptr<expression> parse_call_or_var();
         std::unique_ptr<expression> parse_matrix();
         std::unique_ptr<expression> parse_index(std::unique_ptr<expression>&& m);
-    };
+        std::unique_ptr<expression> parse_range();
+        std::unique_ptr<expression> parse_if();
+        std::unique_ptr<expression> parse_function();
+        std::unique_ptr<expression> parse_block();
+
+        std::unique_ptr<param_list> parse_param_list();
+        std::unique_ptr<param_decl> parse_param_decl();
+  };
 
     /**
      * Abstract base class of a visitor pattern for traversing the expression AST.
@@ -766,6 +1297,9 @@ namespace calc
             expr.accept(*this);
         }
 
+        virtual void visit_or(or_expression& expr) = 0;
+        virtual void visit_and(and_expression& expr) = 0;
+        virtual void visit_cmp(cmp_expression& expr) = 0;
         virtual void visit_add(add_expression& expr) = 0;
         virtual void visit_mul(mul_expression& expr) = 0;
         virtual void visit_unary(unary_expression& expr) = 0;
@@ -777,6 +1311,10 @@ namespace calc
         virtual void visit_pow(pow_expression& expr) = 0;
         virtual void visit_inv(inv_expression& expr) = 0;
         virtual void visit_transpose(transpose_expression& expr) = 0;
+        virtual void visit_range(range_expression& expr) = 0;
+        virtual void visit_if(if_expression& expr) = 0;
+        virtual void visit_function(function_expression& expr) = 0;
+        virtual void visit_block(block_expression& expr) = 0;
     };
 
     /**
@@ -795,6 +1333,7 @@ namespace calc
         bool find(const std::string& name, double& value) const;
 
         void init();
+
     private:
         std::map<std::string, std::unique_ptr<function_info>> _functions;
     };
@@ -817,6 +1356,9 @@ namespace calc
             return _has_errors;
         }
 
+        virtual void visit_or(or_expression& expr) override;
+        virtual void visit_and(and_expression& expr) override;
+        virtual void visit_cmp(cmp_expression& expr) override;
         virtual void visit_add(add_expression& expr) override;
         virtual void visit_mul(mul_expression& expr) override;
         virtual void visit_unary(unary_expression& expr) override;
@@ -828,6 +1370,10 @@ namespace calc
         virtual void visit_pow(pow_expression& expr) override;
         virtual void visit_inv(inv_expression& expr) override;
         virtual void visit_transpose(transpose_expression& expr) override;
+        virtual void visit_range(range_expression& expr) override;
+        virtual void visit_if(if_expression& expr) override;
+        virtual void visit_function(function_expression& expr) override;
+        virtual void visit_block(block_expression& expr) override;
 
     private:
         logger _log;

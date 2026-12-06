@@ -186,6 +186,10 @@ void code_generator::visit_unary(unary_expression& expr)
                     _result = _builder.CreateFNeg(operand_val, "negtmp");
                 }
             } break;
+        case unary_operator::UNARY_OPERATOR_NOT:
+            {
+                _log(expr.start().location(), "TODO - not operator not implemented.");
+            } break;
         case unary_operator::UNARY_OPERATOR_PLUS:
             _result = operand_val;
             break;
@@ -437,6 +441,41 @@ void code_generator::visit_transpose(transpose_expression& expr)
     Function* transpose_fn = _module.getFunction("MATRIX_transpose");
     _result = _builder.CreateCall(transpose_fn, { op_val }, "transtmp");
     free_matrix(op_val);
+}
+
+void code_generator::visit_or(or_expression& expr)
+{
+
+}
+
+void code_generator::visit_and(and_expression& expr)
+{
+
+}
+
+void code_generator::visit_cmp(cmp_expression& expr)
+{
+    
+}
+
+void code_generator::visit_range(range_expression& expr)
+{
+
+}
+
+void code_generator::visit_if(if_expression& expr)
+{
+
+}
+
+void code_generator::visit_function(function_expression& expr)
+{
+
+}
+
+void code_generator::visit_block(block_expression& expr)
+{
+
 }
 
 void code_generator::free_matrix(Value* m)

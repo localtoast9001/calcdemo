@@ -63,6 +63,9 @@ namespace calc
         code_generator(code_generator& parent);
         virtual ~code_generator() = default;
 
+        virtual void visit_or(or_expression& expr) override;
+        virtual void visit_and(and_expression& expr) override;
+        virtual void visit_cmp(cmp_expression& expr) override;
         virtual void visit_add(add_expression& expr) override;
         virtual void visit_mul(mul_expression& expr) override;
         virtual void visit_unary(unary_expression& expr) override;
@@ -74,6 +77,10 @@ namespace calc
         virtual void visit_pow(pow_expression& expr) override;
         virtual void visit_inv(inv_expression& expr) override;
         virtual void visit_transpose(transpose_expression& expr) override;
+        virtual void visit_range(range_expression& expr) override;
+        virtual void visit_if(if_expression& expr) override;
+        virtual void visit_function(function_expression& expr) override;
+        virtual void visit_block(block_expression& expr) override;
 
         inline llvm::Value* result() { return _result; }
 

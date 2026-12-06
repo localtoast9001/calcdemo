@@ -8,6 +8,21 @@
 using namespace std;
 using namespace calc;
 
+void syntax_analyzer::visit_or(or_expression& expr)
+{
+
+}
+
+void syntax_analyzer::visit_and(and_expression& expr)
+{
+
+}
+
+void syntax_analyzer::visit_cmp(cmp_expression& expr)
+{
+
+}
+
 void syntax_analyzer::visit_add(add_expression& expr)
 {
     visit(*expr.left());
@@ -277,4 +292,24 @@ void syntax_analyzer::visit_transpose(transpose_expression& expr)
     }
 
     expr.result_type(value_type::VALUE_TYPE_MATRIX);
+}
+
+void syntax_analyzer::visit_range(range_expression& expr)
+{
+
+}
+
+void syntax_analyzer::visit_if(if_expression& expr)
+{
+
+}
+
+void syntax_analyzer::visit_function(function_expression& expr)
+{
+
+}
+
+void syntax_analyzer::visit_block(block_expression& expr)
+{
+    
 }

@@ -95,6 +95,21 @@ unique_ptr<token> token_reader::read_identifier()
         ch = _inner.peek();
     }
 
+    if (text == "function")
+    {
+        return make_unique<token>(token::keyword(_inner.loc(), keyword_value::KEYWORD_FUNCTION, text));
+    }
+
+    if (text == "if")
+    {
+        return make_unique<token>(token::keyword(_inner.loc(), keyword_value::KEYWORD_IF, text));
+    }
+
+    if (text == "else")
+    {
+        return make_unique<token>(token::keyword(_inner.loc(), keyword_value::KEYWORD_ELSE, text));
+    }
+
     return make_unique<token>(token::identifier(_inner.loc(), text));
 }
 
@@ -178,6 +193,40 @@ unique_ptr<token> token_reader::read_symbol()
     int ch = _inner.get();
     string text;
     text.push_back((char)ch);
+    switch (ch)
+    {
+        case '=':
+        case '<':
+        case '>':
+        case '!':
+        {
+            ch = _inner.peek();
+            if (ch == '=')
+            {
+                text.push_back((char)ch);
+                _inner.get();
+            }
+        } break;
+        case '&':
+        {
+            ch = _inner.peek();
+            if (ch == '&')
+            {
+                text.push_back((char)ch);
+                _inner.get();
+            }
+        } break;
+        case '|':
+        {
+            ch = _inner.peek();
+            if (ch == '|')
+            {
+                text.push_back((char)ch);
+                _inner.get();
+            }
+        } break;
+    }
+
     return make_unique<token>(token::symbol(_inner.loc(), text));
 }
 
@@ -212,6 +261,15 @@ bool token_reader::is_symbol(int ch)
         case ']':
         case ',':
         case ';':
+        case '=':
+        case '{':
+        case '}':
+        case '!':
+        case '<':
+        case '>':
+        case '&':
+        case '|':
+        case ':':
             return true;
         default:
             return false;
