@@ -3,6 +3,21 @@ An LLVM front-end that does calculator functions with matrices. This was meant a
 
 # Building with Clang
 
+On Debian or Ubuntu, install Clang and the LLVM development tools:
+
+```sh
+sudo apt update
+sudo apt install clang llvm-dev
+llvm-config --version
+```
+
+If your distribution installs a versioned command such as `llvm-config-21`, use
+its full path when configuring, for example:
+
+```sh
+cmake --preset clang -DLLVM_CONFIG_EXECUTABLE="$(command -v llvm-config-21)"
+```
+
 Configure and build with the Clang preset:
 
 ```sh
@@ -16,166 +31,307 @@ on `PATH`. To use a specific LLVM installation, set `LLVM_CONFIG_EXECUTABLE`
 when configuring. Direct single-configuration CMake builds also default to
 Debug; set `CMAKE_BUILD_TYPE` to select another build type.
 
+> **Platform requirement:** This project requires LLVM 21 development files (`llvm-21-dev`) and Ubuntu 26.04 LTS or a compatible distribution with LLVM 21 packages. LLVM 18 and the unversioned `llvm-dev` package on Ubuntu 24.04 do not provide the required API/layout.
+
 # Usage
 Launch the main executable with no arguments. The console app is interactive. Enter an expression to calculate on a line and hit _enter_. It will parse, generate LLVM IR, JIT, and evaluate the expression using exported functions. Exit the app by typing `q` and hitting _enter_.  
 
 ## Examples
 
-**Basic arithmatic** -  
-    Input:  
-    ```
-    (1 + 3) * 5 - (-pi/4 * 8 + 0.5)
-    ```
+### Basic arithmatic  
+Input:  
+```
+(1 + 3) * 5 - (-pi/4 * 8 + 0.5)
+```
 
-    Output:  
-    ```
-    Parsed!
-    -
-    ├*
-    │├+
-    ││├1
-    ││├3
-    │├5
-    ├+
-    │├*
-    ││├/
-    │││├-
-    ││││├pi
-    │││├4
-    ││├8
-    │├0.5
-    ; ModuleID = 'calc demo'
-    source_filename = "calc demo"
-    target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
-    target triple = "x86_64-pc-linux-gnu"
+Output:  
+```
+Parsed!
+-
+├*
+│├+
+││├1
+││├3
+│├5
+├+
+│├*
+││├/
+│││├-
+││││├pi
+│││├4
+││├8
+│├0.5
+; ModuleID = 'calc demo'
+source_filename = "calc demo"
+target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+target triple = "x86_64-pc-linux-gnu"
 
-    define double @calc_main() {
-    entry:
-        ret double 0x4039C87ED5110B46
+define double @calc_main() {
+entry:
+    ret double 0x4039C87ED5110B46
 
-    fail:                                             ; No predecessors!
-        ret double 0.000000e+00
-    }
-    = 25.7832
-    ```
-
-**Matrix arithmatic - multiply a 1x3 matrix with a 3x2 matrix**  
-    Input:  
-    ```
-    [1,2,3]*[4, 5; 6, 7; 8, 9]
-    ```
-
-    Output:  
-    ```
-    Parsed!
-    *
-    ├1x3
-    │├0
-    ││├1
-    ││├2
-    ││├3
-    ├3x2
-    │├0
-    ││├4
-    ││├5
-    │├1
-    ││├6
-    ││├7
-    │├2
-    ││├8
-    ││├9
-    ; ModuleID = 'calc demo'
-    source_filename = "calc demo"
-    target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
-    target triple = "x86_64-pc-linux-gnu"
-
-    define ptr @calc_main() {
-    entry:
-    %newtmp = call ptr @MATRIX_alloc(i32 1, i32 3)
-    call void @MATRIX_set(ptr %newtmp, i32 0, i32 0, double 1.000000e+00)
-    call void @MATRIX_set(ptr %newtmp, i32 0, i32 1, double 2.000000e+00)
-    call void @MATRIX_set(ptr %newtmp, i32 0, i32 2, double 3.000000e+00)
-    %newtmp1 = call ptr @MATRIX_alloc(i32 3, i32 2)
-    call void @MATRIX_set(ptr %newtmp1, i32 0, i32 0, double 4.000000e+00)
-    call void @MATRIX_set(ptr %newtmp1, i32 0, i32 1, double 5.000000e+00)
-    call void @MATRIX_set(ptr %newtmp1, i32 1, i32 0, double 6.000000e+00)
-    call void @MATRIX_set(ptr %newtmp1, i32 1, i32 1, double 7.000000e+00)
-    call void @MATRIX_set(ptr %newtmp1, i32 2, i32 0, double 8.000000e+00)
-    call void @MATRIX_set(ptr %newtmp1, i32 2, i32 1, double 9.000000e+00)
-    %multmp = call ptr @MATRIX_mul(ptr %newtmp, ptr %newtmp1)
-    call void @MATRIX_free(ptr %newtmp)
-    call void @MATRIX_free(ptr %newtmp1)
-    %failedtmp = call i32 @CALC_failed()
-    %failedcmp = icmp ne i32 %failedtmp, 0
-    br i1 %failedcmp, label %fail, label %next
-
-    next:                                             ; preds = %entry
-    ret ptr %multmp
-
-    fail:                                             ; preds = %entry
-    ret ptr null
-    }
-
-    = 1x2 [
-    40      46
-    ]
-    ```
-
-**Calling Functions** -  
-    Input:  
-    ```
-    sq(cos(pi/6)) + sq(sin(pi/6))
-    ```
-
-    Output:  
-    ```
-    Parsed!
-    +
-    ├sq
-    │├cos
-    ││├/
-    │││├pi
-    │││├6
-    ├sq
-    │├sin
-    ││├/
-    │││├pi
-    │││├6
-    ; ModuleID = 'calc demo'
-    source_filename = "calc demo"
-    target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
-    target triple = "x86_64-pc-linux-gnu"
-
-    define double @calc_main() {
-    entry:
-    %calltmp = call double @cos(double 0x3FE0C152382D7365)
-    %calltmp1 = call double @sq(double %calltmp)
-    %calltmp2 = call double @sin(double 0x3FE0C152382D7365)
-    %calltmp3 = call double @sq(double %calltmp2)
-    %addtmp = fadd double %calltmp1, %calltmp3
-    ret double %addtmp
-
-    fail:                                             ; No predecessors!
+fail:                                             ; No predecessors!
     ret double 0.000000e+00
-    }
+}
+= 25.7832
+```
 
-    = 1
-    ```
+### Matrix arithmatic
+multiply a 1x3 matrix with a 3x2 matrix.  
+
+Input:  
+```
+[1,2,3]*[4, 5; 6, 7; 8, 9]
+```
+
+Output:  
+```
+Parsed!
+*
+├1x3
+│├0
+││├1
+││├2
+││├3
+├3x2
+│├0
+││├4
+││├5
+│├1
+││├6
+││├7
+│├2
+││├8
+││├9
+; ModuleID = 'calc demo'
+source_filename = "calc demo"
+target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+target triple = "x86_64-pc-linux-gnu"
+
+define ptr @calc_main() {
+entry:
+%newtmp = call ptr @MATRIX_alloc(i32 1, i32 3)
+call void @MATRIX_set(ptr %newtmp, i32 0, i32 0, double 1.000000e+00)
+call void @MATRIX_set(ptr %newtmp, i32 0, i32 1, double 2.000000e+00)
+call void @MATRIX_set(ptr %newtmp, i32 0, i32 2, double 3.000000e+00)
+%newtmp1 = call ptr @MATRIX_alloc(i32 3, i32 2)
+call void @MATRIX_set(ptr %newtmp1, i32 0, i32 0, double 4.000000e+00)
+call void @MATRIX_set(ptr %newtmp1, i32 0, i32 1, double 5.000000e+00)
+call void @MATRIX_set(ptr %newtmp1, i32 1, i32 0, double 6.000000e+00)
+call void @MATRIX_set(ptr %newtmp1, i32 1, i32 1, double 7.000000e+00)
+call void @MATRIX_set(ptr %newtmp1, i32 2, i32 0, double 8.000000e+00)
+call void @MATRIX_set(ptr %newtmp1, i32 2, i32 1, double 9.000000e+00)
+%multmp = call ptr @MATRIX_mul(ptr %newtmp, ptr %newtmp1)
+call void @MATRIX_free(ptr %newtmp)
+call void @MATRIX_free(ptr %newtmp1)
+%failedtmp = call i32 @CALC_failed()
+%failedcmp = icmp ne i32 %failedtmp, 0
+br i1 %failedcmp, label %fail, label %next
+
+next:                                             ; preds = %entry
+ret ptr %multmp
+
+fail:                                             ; preds = %entry
+ret ptr null
+}
+
+= 1x2 [
+40      46
+]
+```
+
+### Calling Functions  
+Input:  
+```
+sq(cos(pi/6)) + sq(sin(pi/6))
+```
+
+Output:  
+```
+Parsed!
++
+├sq
+│├cos
+││├/
+│││├pi
+│││├6
+├sq
+│├sin
+││├/
+│││├pi
+│││├6
+; ModuleID = 'calc demo'
+source_filename = "calc demo"
+target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+target triple = "x86_64-pc-linux-gnu"
+
+define double @calc_main() {
+entry:
+%calltmp = call double @cos(double 0x3FE0C152382D7365)
+%calltmp1 = call double @sq(double %calltmp)
+%calltmp2 = call double @sin(double 0x3FE0C152382D7365)
+%calltmp3 = call double @sq(double %calltmp2)
+%addtmp = fadd double %calltmp1, %calltmp3
+ret double %addtmp
+
+fail:                                             ; No predecessors!
+ret double 0.000000e+00
+}
+
+= 1
+```
+
+# Programming Guide
+This gives an overview of the system and how to perform various programming tasks.  
+
+## Program Structure
+A program is a series of assignment statements followed by a single expression. The result of the final expression is the result of the program. Each assignment statement defines a new variable that is available to all other assignment statements and expression. A variable may not be redefined or set again in the same scope. Variable types may be a single scalar value, a matrix, or a function.  The function type includes the types of its arguments and its return type.
+
+Block expressions, enclosed in `{` `}` can further be used to organize the program by allowing local variables to be defined within that scope.  
+
+## Functions
+Functions are declared using expressions starting with the `function` keyword followed by a parameter list, a comma-delimited list of identifiers for parameter names. Scalar parameters are unqualified names. Matrix parameters are followed by `[]`. Function parameters are qualified with a parameter list followed by an optional `[]` if that function is expected to return a matrix instead of a scalar value. Functions of functions can be specified as a series of parameter lists. Only when function types appear in a parameter list does the return type of the function need to be specified; otherwise, it is implied by the body of the expression and its arguments given.    
+
+_Example_ - A function foo returning a scalar value with two scalar parameters:  
+    `foo = function (x, y) x * x + y * y;`  
+_Example_ - A function foo returning a matrix with a matrix and scalar parameters:  
+    `foo = function (m[], s) m * [s, 0, 0; 0, s, 0; 0, 0, 1];`  
+_Example_ - A function foo returning a matrix that takes a function bar. bar itself takes a scalar and returns a matrix.  
+    `foo = function (bar[](x)) augment(bar(1), bar(2));`  
+_Example_ - A function that takes a function of a function as a parameter.  
+> ```
+> foo = function (f(x)()) {
+>     g = f();
+>     [ g(1), g(2), g(3) ] 
+> }
+> ```  
+
+The body of a function is either a single expression or a block expression used to define local variables within the function. The body of a function is its own scope for variable name resolution. Functions have variables in scope that are declared before the function. Attempts to redefine these will create a new variable within the function scope.  
+
+_Example_ - Referencing a variable outside the function:  
+> ```
+> mm_per_in = 25.4;  
+> mm_to_in = function (x) x / mm_per_in;  
+> in_to_mm = function (x) x * mm_per_in;  
+> in_to_mm(0.1)  
+> = 2.54  
+> ```
+
+_Example_ - Recusive function call:  
+> ```
+> fib = function (n) {  
+>     if (n == 0)   
+>         0  
+>     else if (n == 1)  
+>         1  
+>     else  
+>         fib(n - 2) + fib(n - 1)  
+> }  
+> ```  
+
+## Lambdas
+Functions passed as parameters can be either declared or anonymous. Syntax is equivalent in the following examples:
+
+```
+foo = function(x) x + 1;
+foreach([1, 2, 3], foo)
+```
+
+is the same as:  
+
+```
+foreach([1, 2, 3], function(x) x + 1)
+```
+
+Functions capture referenced variables when they are defined.  
+For example:   
+```
+a = function(x, y[]) {
+    tmp = [x, x+1];
+    foreach(y, function(v) v + tmp)
+}
+```
+
+The result of `a(1, [0, 10])` is `[1, 2; 11, 12]` while `a(2, [0, 10])` is `[2, 3; 12, 13]`.  
+
+## Boolean Logic
+Comparisons are done with `==`, `!=`, `>`, `<`, `>=`. and `<=` operators. These will produce a scalar value of either 1.0 if true or 0.0 if false.  Logic operators will treat any non-zero scalar term as true. There is one unary operator for _not_ (`!`) and binary operators `||` and `&&` for logical _or_ and logical _and_ respectivly. `&&` has operator precedent over `||` but lower operator precedent than comparison operators.  
+
+Logic operators only support scalar values.  
+
+### Examples
+`x < 3 || x > 5` - returns 0.0 if _x_ is 4; otherwise 1.0.  
+`5 && x` - returns 1.0 if _x_ is non-zero.  
+`5 && !x` - returns 1.0 if _x_ is 0.0.  
+
+### If Expression
+The if expression is used to branch to true (then) and false (else) paths based on a condition. The true path is taken if the condition is a non-zero scalar; otherwise, the else path is evaluated.
+
+Example: A function for absolute value. 
+```
+abs = function(x) {
+    if (x < 0)
+        -x
+    else
+        x
+}
+```
+
+### Short-Cicuiting
+Boolean logic operators support short-circuiting which means only the minimum left terms are evaluated to satisfy the operator.  This allows the program to avoid evaluating terms that could lead to a runtime error, like indexing out of bounds or dividing by zero.  
+
+The expression `a || b` is equivalent to `if (a) 1.0 else b`.  
+Similarly `a && b` is equivalent to `if (a) b else 0.0`.  
+
+Example: Avoid dividing by zero - 
+```
+w != 0 && m[0, 0] / w != 0
+```
+# Runtime
+The calculator runs on functions implemented in C and dynamically exported to the LLVM JIT code generated from the program. Some runtime functions are not exposed directly.  
+Functions returning scalar values use the LLVM's convention for returning double real values from functions and passing that type by copy as an argument value.  
+Functions and operators that return a matrix use a pointer to a MATRIX struct that is dynamically allocated. Following the C ABI, callers are responsible for cleanup of arguments to functions. The matrix returned will be passed along outside the caller or deleted after it has been used as an argument. If is is saved as a variable, it will be deleted when the function leaves scope.  
+
+The MATRIX_alloc function is used to allocate a matrix and MATRIX_free is used to delete it. MATRIX_get is used to get values inside a matrix through the index expression. MATRIX_set is used to initialize values in a matrix as done by the matrix expression for literal matrices.
+
+Functions are either pure or have captures. The syntax analysis pass determines this. Pure functions use the equivalent C declaraion and ABI for calling them. This allows the calculator to use functions like sin and cos from the C library.  
+Functions with only captures at the outermost scope are modelled normally, because the captured variables are modelled as global variables.  
+If a function references a stack-based variable, i.e. a local variable in any of its parents' function scope, the code generator creates a structure with references to all the captures the function needs, then generates a function where the 1st argument is a reference to that structure. The variable representing the function is a DELEGATE structure which includes a pointer to the generated function followed by a pointer to the captures record.   
+
+Functions implemented in C and exposed to the calculator that take function pointers as arguments must model these as DELEGATE structs. Inside the implementation, check if the captures pointer is null and invoke the function normally; otherwise, include a void* for the 1st argument and pass the captures pointer.   
+
+## Error Handling
+Various functions and operators can produce errors that stop evaluation. After evaluation of a failable operation or function, the generated code calls `CALC_failed()` and jumps to a generated error block.  
 
 # Syntax Reference
+
+The language is inspired by Matlab and TI graphing calculators from the mid-'90's. Function syntax is similar to Javascript.  
 
 Input text is UTF-8. Whitespace is `\r`, `\n`, ` `, `\t`. Identifiers are sequences of [_A-Za-z][_A-Za-z0-9]*.  
 Numbers are 64-bit real numbers expressed as a sequence of `0`-`9` followed by a `.`, an optional sequence of `0`-`9`, and an optional exponent. 
 
 The exponent starts with `e` or `E` then an optional sign `-` or `+`, then one or more digits `0`-`9`.
 
-*expression* ::= *add_expression*  
+*program* ::= *block_body*  
+*expression* ::= *if_expression* | *block_expression* | *function_expression* | *or_expression*  
+*if_expression* ::= `if` `(` *expression* `)` *expression* `else` *expression*  
+*block_expression* ::= `{` *block_body* [ `;` ]* `}`  
+*function_expression* ::= `function` `(` _e_ | *param_list* `)` *expression*  
+*param_list* ::= *param_decl* [ `,` *param_decl* ]*  
+*param_decl* ::= _identifier_ [ *param_type_qualifier* ]  
+*param_type_qualifier* ::= [ `[` `]` ] [ `(` _e_ | *param_list* `)` ]*  
+*block_body* ::= [ *assignment_statement* ( `;` )* ]* *expression*  
+*assignment_statement* ::= _identifier_ `=` *expression*  
+*or_expression* ::= [ *or_expression* ( `||` ) ] *and_expression*  
+*and_expression* ::= [ *and_expression* ( `&&` ) ] *cmp_expression*  
+*cmp_expression* ::= [ *cmp_expression* ( `<` | `>` | `<=` | `>=` | `<>` | `==` ) ] *add_expression*  
 *add_expression* ::= [ *add_expression* ( `+` | `-` ) ] *mul_expression*  
-*mul_expression* ::= [ *mul_expression* ( `*` | `/` | `%` ) ] ( *pow_expression* | *inv_expression* | *transpose_expression* )    
+*mul_expression* ::= [ *mul_expression* ( `*` | `/` | `%` ) ] *range_expression*    
+*range_expression* ::= ( *pow_expression* | *inv_expression* | *transpose_expression* ) [ `:` ( *pow_expression* | *inv_expression* | *transpose_expression* ) ]  
 *pow_expression* ::= *unary_expression* [ `^` *unary_expression* ]  
 *inv_expression* ::= *unary_expression* `^` `-1`  
 *transpose_expression* ::= *unary_expression* `^` `T`  
-*unary_expression* ::= ( ( `+` | `-` ) *unary_expression* ) | *paren_expression* | *matrix_expression* | *literal_expression* | *call_expression* | *var_expression* | *index_expression*   
+*unary_expression* ::= ( ( `+` | `-` | `!` ) *unary_expression* ) | *paren_expression* | *matrix_expression* | *literal_expression* | *call_expression* | *var_expression* | *index_expression*   
 *paren_expression* ::= `(` *expression* `)`  
 *matrix_expression* ::= `[` _e_ | ( *array_row* [ `;` *array_row* ]* ) `]`  
 *array_row* ::= _e_ | ( _expression_ [ `,` _expression_ ]* )  
@@ -185,7 +341,7 @@ The exponent starts with `e` or `E` then an optional sign `-` or `+`, then one o
 *index_expression* ::= *unary_expression* `[` *expression* [ `,` _expression_ ]* `]`
 
 # Functions Reference
-Functions return either a new scalar number or a new matrix. The same function may be implemented to return a matrix or a scalar depending on the types of the given arguments.  
+Functions return either a new scalar number or a new matrix. Overloading is not implemented. The same function may not be implemented to return a matrix or a scalar depending on the types of the given arguments.  
 
 ## Functions Returning a Scalar Value
 _sin(x)_ - Computes the sine of scalar _x_.  
@@ -215,22 +371,22 @@ _id(x)_ - Creates an identity matrix of _x_ by _x_ dimensions.
 _row(m, x)_ - Gets the row _x_, numbered starting at 0, of matrix _m_.  
 _col(m, x)_ - Gets the column _x_, numbered starting at 0, of matrix _m_.  
 _zero(r, c)_ - Creates a matrix with zeros for all values with _r_ rows and _c_ columns.  
-_augment(m1, m2)_ - Combines two matrices horizontally.  
+_augment(m1, m2)_ - Augments two matrices horizontally.  
+_vaugment(m1, m2)_ - Augments two matrices vertically.  
 _ref(m)_ - Computes row echelon form of matrix _m_ using partial pivoting; pivots are not normalized.  
 _rref(m)_ - Computes reduced row echelon form of matrix _m_.  
 _rswap(m, r1, r2)_ - Swaps row _r1_, numbered starting at 0, with row _r2_ in matrix _m_.  
 _multr(m, r, x)_ - Multiply row _r_, numbered starting at 0, of matrix _m_ with a scalar _x_.  
-_mradd(m, x, r1, r2)_ - Multiply row _r1_, numbered starting at 0, of matrix _m_ by scalar _x_ and add to row _r2_.   
+_mradd(m, x, r1, r2)_ - Multiply row _r1_, numbered starting at 0, of matrix _m_ by scalar _x_ and add to row _r2_.  
+_rslice(m, r1, r2)_ - Select rows _r1_ through _r2_, numbered starting at 0, from matrix _m_.  
+_cslice(m, c1, c2)_ - Select columns _c1_ through _c2_, numbered starting at 0, from matrix _m_.  
 
 # Constants Reference
-_pi_ - π.
+_pi_ - π.  
 _e_ - Euler's number.  
 _i_ - Imaginary Unit. **Reserved for future use**  
-_tau_ - τ (2 * π).
+_tau_ - τ (2 * π).  
 _phi_ - φ Golden Ratio ((1 + sqrt(5)) / 2).  
-
-# Error Handling
-Various functions and operators can produce errors that stop evaluation. After evaluation of a failable operation or function, the generated code calls `CALC_failed()` and jumps to a generated error block.  
 
 # AI Disclaimer
 

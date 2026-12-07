@@ -4,7 +4,7 @@
  * Implementation of the mul_expression class.
  */
 
- #include "calcdemo.hpp"
+ #include "calclang.hpp"
 
  using namespace std;
  using namespace calc;

@@ -3,7 +3,7 @@
  * @file inv_expression.cpp
  * Implementation of the inv_expression class.
  */
-#include "calcdemo.hpp"
+#include "calclang.hpp"
 
 using namespace std;
 using namespace calc;

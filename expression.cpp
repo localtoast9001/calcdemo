@@ -3,12 +3,12 @@
  * @file expression.cpp
  * Implementation of the expression class.
  */
-#include "calcdemo.hpp"
+#include "calclang.hpp"
 
 using namespace calc;
 using namespace std;
 
 expression::expression(const token& start)
-: _start(start)
+: parse_node(start)
 {
 }

@@ -4,6 +4,7 @@
  * Main entry point for the application.
  */
 #include "calcdemo.hpp"
+#include "runtime.h"
 #include <iostream>
 #include <fstream>
 #include <sstream>
@@ -23,13 +24,48 @@ public:
     {
     }
 
+    virtual void visit_or(or_expression& expr) override
+    {
+        visit_binary(expr, "or");
+    }
+
+    virtual void visit_and(and_expression& expr) override
+    {
+        visit_binary(expr, "and");
+    }
+
+    virtual void visit_cmp(cmp_expression& expr) override
+    {
+        string op;
+        switch (expr.op())
+        {
+            case cmp_operator::CMP_OPERATOR_EQ:
+                op = "==";
+                break;
+            case cmp_operator::CMP_OPERATOR_GE:
+                op = ">=";
+                break;
+            case cmp_operator::CMP_OPERATOR_GT:
+                op = ">";
+                break;
+            case cmp_operator::CMP_OPERATOR_LE:
+                op = "<=";
+                break;
+            case cmp_operator::CMP_OPERATOR_LT:
+                op = "<";
+                break;
+            case cmp_operator::CMP_OPERATOR_NE:
+                op = "!=";
+                break;
+        }
+
+        visit_binary(expr, op);
+    }
+
     virtual void visit_add(add_expression& expr) override
     {
-        _os << indent() << (expr.op() == add_operator::ADD_OPERATOR_ADD ? '+' : '-') << endl;
-        _indent++;
-        visit(*expr.left());
-        visit(*expr.right());
-        _indent--;
+        string op = expr.op() == add_operator::ADD_OPERATOR_ADD ? "+" : "-";
+        visit_binary(expr, op);
     }
 
     virtual void visit_mul(mul_expression& expr) override
@@ -48,16 +84,25 @@ public:
                 break;
         }
 
-        _os << indent() << op_char << endl;
-        _indent++;
-        visit(*expr.left());
-        visit(*expr.right());
-        _indent--;
-    }
+        visit_binary(expr, string(1, op_char));
+   }
 
     virtual void visit_unary(unary_expression& expr) override
     {
-        char op_char = expr.op() == unary_operator:: UNARY_OPERATOR_PLUS ? '+' : '-';
+        char op_char = '?';
+        switch (expr.op())
+        {
+            case unary_operator::UNARY_OPERATOR_PLUS:
+                op_char = '+';
+                break;
+            case unary_operator::UNARY_OPERATOR_NEG:
+                op_char = '-';
+                break;
+            case unary_operator::UNARY_OPERATOR_NOT:
+                op_char = '!';
+                break;
+        }
+
         _os << indent() << op_char << endl;
         _indent++;
         visit(*expr.operand());
@@ -152,6 +197,67 @@ public:
         _indent--;
     }
 
+    virtual void visit_range(range_expression& expr) override
+    {
+        _os << indent() << ":" << endl;
+        _indent++;
+        visit(*expr.from());
+        visit(*expr.to());
+        _indent--;
+    }
+
+    virtual void visit_if(if_expression& expr) override
+    {
+        _os << indent() << "if" << endl;
+        _indent++;
+        visit(*expr.condition());
+        visit(*expr.then());
+        visit(*expr.else_branch());
+        _indent--;
+    }
+
+    virtual void visit_function(function_expression& expr) override
+    {
+        _os << indent() << "function" << endl;
+        _indent++;
+        _os << indent() << "params" << endl;
+        _indent++;
+        for (auto p : expr.params()->params())
+        {
+            _os << indent() << p->name() << endl;
+        }
+
+        _indent--;
+        visit(*expr.body());
+        _indent--;
+    }
+
+    virtual void visit_block(block_expression& expr) override
+    {
+        _os << indent() << "{}" << endl;
+        _indent++;
+        for (auto s : expr.body().statements())
+        {
+            switch (s->type())
+            {
+                case statement_type::STATEMENT_ASSIGN:
+                {
+                    auto as = static_cast<assign_statement*>(s);
+                    _os << indent() << as->var_name() << "=" << endl;
+                    _indent++;
+                    visit(*as->value());
+                    _indent--;
+                } break;
+                default:
+                    _os << indent() << "?" << endl;
+                    break;
+            }
+        }
+
+        visit(*expr.body().final());
+        _indent--;
+    }
+
 private:
     ostream& _os;
     int _indent;
@@ -173,11 +279,21 @@ private:
 
         return result;
     }
+
+    void visit_binary(binary_expression& expr, const string& op)
+    {
+        _os << indent() << op << endl;
+        _indent++;
+        visit(*expr.left());
+        visit(*expr.right());
+        _indent--;
+    }
 };
 
 void message_log(const source_location& loc, const string& text);
 bool run(const string& line);
-bool run_parsed(expression* root);
+bool run_parsed(block_body& root);
+void print_parsed(block_body& root);
 Function* gen_calc_main(
     library& lib,
     expression* root,
@@ -191,6 +307,7 @@ int main(int argc, const char* argv[])
     InitializeNativeTargetAsmPrinter();
     InitializeNativeTargetAsmParser();
 
+    string program;
     while (true)
     {
         string line;
@@ -205,9 +322,21 @@ int main(int argc, const char* argv[])
             continue;
         }
 
-        if (!run(line))
+        program.append(line);
+        program.append("\n");
+        char line_end = *line.rbegin();
+        if (line_end == ';' || line_end == '{' || line_end == '}')
         {
-            return 1;
+            continue;
+        }
+        else
+        {
+            if (!run(program))
+            {
+                return 1;
+            }
+
+            program.clear();
         }
     }
 
@@ -227,14 +356,27 @@ bool run(const string& line)
         return false;
     }
 
-    cout << "Parsed!" << endl;
-    expression_printer printer(cout);
-    printer.visit(*root);
+    print_parsed(*root.get());
 
-    return run_parsed(root.get());
+    return run_parsed(*root.get());
 }
 
-bool run_parsed(expression* root)
+void print_parsed(block_body& root)
+{
+    cout << "Parsed!" << endl;
+    expression_printer printer(cout);
+
+    for (auto st : root.statements())
+    {
+        auto ast = static_cast<assign_statement*>(st);
+        cout << ast->var_name() << "=" << endl;
+        printer.visit(*ast->value());
+    }
+
+    printer.visit(*root.final());    
+}
+
+bool run_parsed(block_body& root)
 {
     unique_ptr<LLVMContext> context = make_unique<LLVMContext>();
     unique_ptr<Module> module = make_unique<Module>("calc demo", *context);
@@ -247,17 +389,17 @@ bool run_parsed(expression* root)
     lib.init();
 
     syntax_analyzer analyzer(message_log, lib);
-    analyzer.visit(*root);
+    analyzer.visit(*root.final());
     if (analyzer.has_errors())
     {
         return false;
     }
 
-    value_type calc_main_rt = root->result_type();
+    value_type calc_main_rt = root.final()->result_type();
 
     Function* calc_main_fn = gen_calc_main(
         lib,
-        root,
+        root.final(),
         *context,
         *module,
         *builder);

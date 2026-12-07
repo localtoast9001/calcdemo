@@ -3,7 +3,7 @@
  * @file parser.cpp
  * Implementation of the parser class.
  */
-#include "calcdemo.hpp"
+#include "calclang.hpp"
 #include <list>
 
 using namespace std;
@@ -14,9 +14,185 @@ parser::parser(token_reader& reader)
 {
 }
 
-unique_ptr<expression> parser::parse()
+unique_ptr<block_body> parser::parse()
 {
-    return parse_add();
+    auto result = parse_block_body();
+    if (!result)
+    {
+        return nullptr;
+    }
+
+    // expect the end.
+    auto tok = _reader.peek();
+    if (tok)
+    {
+        log()(tok->location(), "Expected end of file.");
+        return nullptr;
+    }
+
+    return result;
+}
+
+unique_ptr<expression> parser::parse_expression()
+{
+    auto tok = _reader.peek();
+    if (!tok)
+    {
+        log()(_reader.loc(), "Unexpected end of file.");
+        return nullptr;
+    }
+
+    if (tok->type() == token_type::TOKEN_KEYWORD)
+    {
+        switch (tok->keyword())
+        {
+            case keyword_value::KEYWORD_FUNCTION:
+                return parse_function();
+            case keyword_value::KEYWORD_IF:
+                return parse_if();
+            default:
+                log()(tok->location(), "unexpected keyword " + tok->text());
+                return nullptr;
+        }
+    }
+    else if (tok->is_symbol('{'))
+    {
+        return parse_block();
+    }
+
+    return parse_or();
+}
+
+unique_ptr<expression> parser::parse_or()
+{
+    auto left = parse_and();
+    if (!left)
+    {
+        return nullptr;
+    }
+
+    auto tok = _reader.peek();
+    while (tok && tok->is_symbol("||"))
+    {
+        _reader.read();
+
+        auto right = parse_and();
+        if (!right)
+        {
+            return nullptr;
+        }
+
+        auto or_node = make_unique<or_expression>(
+            left->start(),
+            std::move(left),
+            std::move(right));
+        left = unique_ptr<expression>(or_node.release(), or_node.get_deleter());
+        tok = _reader.peek();
+    }
+
+    return left;
+}
+
+unique_ptr<expression> parser::parse_and()
+{
+    auto left = parse_cmp();
+    if (!left)
+    {
+        return nullptr;
+    }
+
+    auto tok = _reader.peek();
+    while (tok && tok->is_symbol("&&"))
+    {
+        _reader.read();
+        auto right = parse_cmp();
+        if (!right)
+        {
+            return nullptr;
+        }
+
+        auto and_node = make_unique<and_expression>(
+            left->start(),
+            std::move(left),
+            std::move(right));
+        left = unique_ptr<expression>(and_node.release(), and_node.get_deleter());
+        tok = _reader.peek();
+    }
+
+    return left;
+}
+
+bool is_cmp(const token& tok, cmp_operator& out)
+{
+    if (tok.is_symbol("=="))
+    {
+        out = cmp_operator::CMP_OPERATOR_EQ;
+        return true;
+    }
+
+    if (tok.is_symbol("!="))
+    {
+        out = cmp_operator::CMP_OPERATOR_NE;
+        return true;
+    }
+
+    if (tok.is_symbol('<'))
+    {
+        out = cmp_operator::CMP_OPERATOR_LT;
+        return true;
+    }
+
+    if (tok.is_symbol("<="))
+    {
+        out = cmp_operator::CMP_OPERATOR_LE;
+        return true;
+    }
+
+    if (tok.is_symbol('>'))
+    {
+        out = cmp_operator::CMP_OPERATOR_GT;
+        return true;
+    }
+
+    if (tok.is_symbol(">="))
+    {
+        out = cmp_operator::CMP_OPERATOR_GE;
+        return true;
+    }
+
+    return false;
+}
+
+unique_ptr<expression> parser::parse_cmp()
+{
+    auto left = parse_add();
+    if (!left)
+    {
+        return nullptr;
+    }
+
+    auto tok = _reader.peek();
+    cmp_operator op = cmp_operator::CMP_OPERATOR_EQ;
+    while (tok && is_cmp(*tok, op))
+    {
+        _reader.read();
+
+        auto right = parse_add();
+        if (!right)
+        {
+            return nullptr;
+        }
+
+        auto cmp_node = make_unique<cmp_expression>(
+            left->start(),
+            op,
+            std::move(left),
+            std::move(right));
+        left = unique_ptr<expression>(cmp_node.release(), cmp_node.get_deleter());
+        tok = _reader.peek();
+    }
+
+    return left;
 }
 
 unique_ptr<expression> parser::parse_add()
@@ -56,7 +232,7 @@ unique_ptr<expression> parser::parse_add()
 
 unique_ptr<expression> parser::parse_mul()
 {
-    auto left = parse_pow();
+    auto left = parse_range();
     if (!left)
     {
         return nullptr;
@@ -78,7 +254,7 @@ unique_ptr<expression> parser::parse_mul()
         }
         
         _reader.read();
-        auto right = parse_pow();
+        auto right = parse_range();
         if (!right)
         {
             return nullptr;
@@ -165,11 +341,22 @@ unique_ptr<expression> parser::parse_unary()
 
     unique_ptr<token> tok;
 
-    if (start->is_symbol('+') || start->is_symbol('-'))
+    if (start->is_symbol('+') || start->is_symbol('-') || start->is_symbol('!'))
     {
-        unary_operator op = start->is_symbol('-') ?
-            unary_operator::UNARY_OPERATOR_NEG :
-            unary_operator::UNARY_OPERATOR_PLUS;
+        unary_operator op;
+        char op_char = start->text()[0];
+        switch (op_char)
+        {
+            case '-':
+                op = unary_operator::UNARY_OPERATOR_NEG;
+                break;
+            case '!':
+                op = unary_operator::UNARY_OPERATOR_NOT;
+                break;
+            default:
+                op = unary_operator::UNARY_OPERATOR_PLUS;
+        }
+
         _reader.read();
         auto inner = parse_unary();
         if (!inner)
@@ -186,7 +373,7 @@ unique_ptr<expression> parser::parse_unary()
     {
         _reader.read();
 
-        value = parse();
+        value = parse_expression();
         if (!value)
         {
             return nullptr;
@@ -250,7 +437,7 @@ unique_ptr<expression> parser::parse_call_or_var()
     tok = _reader.peek();
     while (tok && !tok->is_symbol(')'))
     {
-        auto arg = parse();
+        auto arg = parse_expression();
         if (!arg)
         {
             return nullptr;
@@ -291,7 +478,7 @@ unique_ptr<expression> parser::parse_matrix()
     {
         while (tok && !tok->is_symbol(';'))
         {
-            auto element = parse();
+            auto element = parse_expression();
             if (!element)
             {
                 return nullptr;
@@ -341,7 +528,7 @@ unique_ptr<expression> parser::parse_index(unique_ptr<expression>&& m)
     list<unique_ptr<expression>> indices;
     while (tok && !tok->is_symbol(']'))
     {
-        auto index = parse();
+        auto index = parse_expression();
         if (!index)
         {
             return nullptr;
@@ -371,6 +558,273 @@ unique_ptr<expression> parser::parse_index(unique_ptr<expression>&& m)
         std::move(indices));
 }
 
+std::unique_ptr<expression> parser::parse_range()
+{
+    auto from = parse_pow();
+    if (!from)
+    {
+        return nullptr;
+    }
+
+    auto tok = _reader.peek();
+    if (tok && tok->is_symbol(':'))
+    {
+        _reader.read();
+        auto to = parse_pow();
+        if (!to)
+        {
+            return nullptr;
+        }
+
+        return make_unique<range_expression>(
+            from->start(),
+            std::move(from),
+            std::move(to));
+    }
+
+    return from;
+}
+
+std::unique_ptr<expression> parser::parse_if()
+{
+    auto start = _reader.peek();
+    if (!expect_keyword(keyword_value::KEYWORD_IF))
+    {
+        return nullptr;
+    }
+
+    if (!expect('('))
+    {
+        return nullptr;
+    }
+
+    auto condition = parse_expression();
+    if (!condition)
+    {
+        return nullptr;
+    }
+
+    if (!expect(')'))
+    {
+        return nullptr;
+    }
+
+    auto then = parse_expression();
+    if (!then)
+    {
+        return nullptr;
+    }
+
+    if (!expect_keyword(keyword_value::KEYWORD_ELSE))
+    {
+        return nullptr;
+    }
+
+    auto else_branch = parse_expression();
+    if (!else_branch)
+    {
+        return nullptr;
+    }
+
+    return make_unique<if_expression>(
+        *start,
+        std::move(condition),
+        std::move(then),
+        std::move(else_branch));
+}
+
+std::unique_ptr<expression> parser::parse_function()
+{
+    auto start = _reader.peek();
+    if (!expect_keyword(keyword_value::KEYWORD_FUNCTION))
+    {
+        return nullptr;
+    }
+
+    auto params = parse_param_list();
+    if (!params)
+    {
+        return nullptr;
+    }
+
+    auto body = parse_expression();
+    if (!body)
+    {
+        return nullptr;
+    }
+
+    return make_unique<function_expression>(
+        *start,
+        std::move(params),
+        std::move(body));
+}
+
+unique_ptr<param_list> parser::parse_param_list()
+{
+    auto start = _reader.peek();
+    if (!expect('('))
+    {
+        return nullptr;
+    }
+
+    list<unique_ptr<param_decl>> params;
+
+    auto tok = _reader.peek();
+    while (tok && !tok->is_symbol(')'))
+    {
+        auto decl = parse_param_decl();
+        if (!decl)
+        {
+            return nullptr;
+        }
+
+        params.push_back(std::move(decl));
+
+        tok = _reader.peek();
+        if (tok && tok->is_symbol(','))
+        {
+            _reader.read();
+            tok = _reader.peek();
+        }
+        else
+        {
+            break;
+        }
+    }
+
+    if (!expect(')'))
+    {
+        return nullptr;
+    }
+
+    return make_unique<param_list>(*start, std::move(params));
+}
+
+unique_ptr<param_decl> parser::parse_param_decl()
+{
+    auto id = _reader.read();
+    if (!id || id->type() != token_type::TOKEN_IDENTIFIER)
+    {
+        log()(id ? id->location() : _reader.loc(), "Identifier expected.");
+        return nullptr;
+    }
+
+    auto tok = _reader.peek();
+    bool is_matrix = false;
+    if (tok && tok->is_symbol('['))
+    {
+        _reader.read();
+        is_matrix = true;
+        if (!expect(']'))
+        {
+            return nullptr;
+        }
+
+        tok = _reader.peek();
+    }
+
+    list<unique_ptr<param_list>> fun_params;
+    while (tok && tok->is_symbol('('))
+    {
+        auto fnp = parse_param_list();
+        if (!fnp)
+        {
+            return nullptr;
+        }
+
+        fun_params.push_back(std::move(fnp));
+        tok = _reader.peek();
+    }
+
+    return make_unique<param_decl>(*id, id->text(), is_matrix, std::move(fun_params));
+}
+
+unique_ptr<expression> parser::parse_block()
+{
+    auto start = _reader.peek();
+    if (!expect('{'))
+    {
+        return nullptr;
+    }
+
+    auto body = parse_block_body();
+
+    auto tok = _reader.peek();
+    while (tok && tok->is_symbol(';'))
+    {
+        _reader.read();
+        tok = _reader.peek();
+    }
+
+    if (!expect('}'))
+    {
+        return nullptr;
+    }
+
+    return make_unique<block_expression>(*start, std::move(body));
+}
+
+unique_ptr<block_body> parser::parse_block_body()
+{
+    list<unique_ptr<statement>> statements;
+    auto expr = parse_expression();
+    if (!expr)
+    {
+        return nullptr;
+    }
+
+    auto tok = _reader.peek();
+    while (tok && tok->is_symbol('='))
+    {
+        if (expr->type() != expression_type::EXPRESSION_VAR)
+        {
+            log()(tok->location(), "Expected variable name left of assignment operator.");
+            return nullptr;
+        }
+
+        const var_expression* var_expr = static_cast<var_expression*>(expr.get());
+        string var_name = var_expr->identifier();
+
+        _reader.read();
+
+        auto value_expr = parse_expression();
+        if (!value_expr)
+        {
+            return nullptr;
+        }
+
+        auto assign_st = make_unique<assign_statement>(
+            expr->start(),
+            var_name,
+            std::move(value_expr));
+        statements.push_back(std::move(assign_st));
+
+        if (!expect(';'))
+        {
+            return nullptr;
+        }
+
+        // allow more than one ';' between statements.
+        tok = _reader.peek();
+        while (tok && tok->is_symbol(';'))
+        {
+            _reader.read();
+            tok = _reader.peek();
+        }
+
+        // look for the next variable or the last expression.
+        expr = parse_expression();
+        if (!expr)
+        {
+            return nullptr;
+        }
+
+        tok = _reader.peek(); // look for the '='
+    }
+
+    return make_unique<block_body>(std::move(statements), std::move(expr));
+}
+
 bool parser::expect(char sym)
 {
     auto tok = _reader.read();
@@ -380,6 +834,34 @@ bool parser::expect(char sym)
     }
 
     log()(tok ? tok->location() : _reader.loc(), "error: expected '" + string(1, sym) + "'.");
+    return false;
+}
 
+bool parser::expect_keyword(keyword_value keyword)
+{
+    auto tok = _reader.read();
+    if (tok && tok->type() == token_type::TOKEN_KEYWORD && tok->keyword() == keyword)
+    {
+        return true;
+    }
+
+    string expected_keyword;
+    switch(keyword)
+    {
+        case keyword_value::KEYWORD_FUNCTION:
+            expected_keyword = "function";
+            break;
+        case keyword_value::KEYWORD_IF:
+            expected_keyword = "if";
+            break;
+        case keyword_value::KEYWORD_ELSE:
+            expected_keyword = "else";
+            break;
+        default:
+            log()(tok ? tok->location() : _reader.loc(), "internal error.");
+            return false;
+    }
+
+    log()(tok ? tok->location() : _reader.loc(), "error: expected '" + expected_keyword + "'.");
     return false;
 }
