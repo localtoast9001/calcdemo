@@ -1379,6 +1379,8 @@ namespace calc
         logger _log;
         bool _has_errors;
         library& _lib;
+
+        void visit_logical_operator(binary_expression& expr);
     };
 }
 

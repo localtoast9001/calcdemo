@@ -188,7 +188,16 @@ void code_generator::visit_unary(unary_expression& expr)
             } break;
         case unary_operator::UNARY_OPERATOR_NOT:
             {
-                _log(expr.start().location(), "TODO - not operator not implemented.");
+                if (expr.operand()->result_type() == value_type::VALUE_TYPE_SCALAR)
+                {
+                    Value* cmp_ne = _builder.CreateFCmpONE(
+                        operand_val,
+                        ConstantFP::getZero(Type::getDoubleTy(_context)),
+                        "cmpnetemp");
+                    operand_val = cmp_ne;
+                }
+
+                _result = _builder.CreateNot(operand_val, "nottmp");
             } break;
         case unary_operator::UNARY_OPERATOR_PLUS:
             _result = operand_val;
@@ -445,17 +454,136 @@ void code_generator::visit_transpose(transpose_expression& expr)
 
 void code_generator::visit_or(or_expression& expr)
 {
+    Function* cur_fn = _builder.GetInsertBlock()->getParent();
+    auto& left = *expr.left();
+    Value* left_val = visit_child(left);
+    if (!left_val)
+    {
+        return;
+    }
 
+    if (left.result_type() == value_type::VALUE_TYPE_SCALAR)
+    {
+        Value* cmp_ne = _builder.CreateFCmpONE(
+            left_val,
+            ConstantFP::getZero(Type::getDoubleTy(_context)), 
+            "leftnezero");
+        left_val = cmp_ne;
+    }
+
+    BasicBlock* or_right_block = BasicBlock::Create(_context, "or_right_block", cur_fn);
+    BasicBlock* or_end_block = BasicBlock::Create(_context, "or_end_block", cur_fn);
+    BasicBlock* or_start_block = _builder.GetInsertBlock();
+    _builder.CreateCondBr(left_val, or_end_block, or_right_block);
+
+    _builder.SetInsertPoint(or_right_block);
+    auto& right = *expr.right();
+    Value* right_val = visit_child(right);
+    if (!right_val)
+    {
+        return;
+    }
+
+    if (right.result_type() == value_type::VALUE_TYPE_SCALAR)
+    {
+        Value* cmp_ne = _builder.CreateFCmpONE(
+            right_val,
+            ConstantFP::getZero(Type::getDoubleTy(_context)),
+            "rightnezero");
+        right_val = cmp_ne;
+    }
+
+    _builder.CreateBr(or_end_block);
+    _builder.SetInsertPoint(or_end_block);
+    PHINode* phi = _builder.CreatePHI(Type::getInt1Ty(_context), 2, "or_end");
+    phi->addIncoming(left_val, or_start_block);
+    phi->addIncoming(right_val, or_right_block);
+    _result = phi;
 }
 
 void code_generator::visit_and(and_expression& expr)
 {
+    Function* cur_fn = _builder.GetInsertBlock()->getParent();
+    auto& left = *expr.left();
+    Value* left_val = visit_child(left);
+    if (!left_val)
+    {
+        return;
+    }
 
+    if (left.result_type() == value_type::VALUE_TYPE_SCALAR)
+    {
+        Value* cmp_ne = _builder.CreateFCmpONE(
+            left_val,
+            ConstantFP::getZero(Type::getDoubleTy(_context)), 
+            "leftnezero");
+        left_val = cmp_ne;
+    }
+
+    BasicBlock* and_right_block = BasicBlock::Create(_context, "and_right_block", cur_fn);
+    BasicBlock* and_end_block = BasicBlock::Create(_context, "and_end_block", cur_fn);
+    BasicBlock* and_start_block = _builder.GetInsertBlock();
+    _builder.CreateCondBr(left_val, and_right_block, and_end_block);
+
+    _builder.SetInsertPoint(and_right_block);
+    auto& right = *expr.right();
+    Value* right_val = visit_child(right);
+    if (!right_val)
+    {
+        return;
+    }
+
+    if (right.result_type() == value_type::VALUE_TYPE_SCALAR)
+    {
+        Value* cmp_ne = _builder.CreateFCmpONE(
+            right_val,
+            ConstantFP::getZero(Type::getDoubleTy(_context)),
+            "rightnezero");
+        right_val = cmp_ne;
+    }
+
+    _builder.CreateBr(and_end_block);
+    _builder.SetInsertPoint(and_end_block);
+    PHINode* phi = _builder.CreatePHI(Type::getInt1Ty(_context), 2, "or_end");
+    phi->addIncoming(left_val, and_start_block);
+    phi->addIncoming(right_val, and_right_block);
+    _result = phi;
 }
 
 void code_generator::visit_cmp(cmp_expression& expr)
 {
-    
+    Value* left_val = visit_child(*expr.left());
+    if (!left_val)
+    {
+        return;
+    }
+
+    Value* right_val = visit_child(*expr.right());
+    if (!right_val)
+    {
+        return;
+    }
+
+    switch (expr.op())
+    {
+        case cmp_operator::CMP_OPERATOR_EQ:
+            _result = _builder.CreateFCmpOEQ(left_val, right_val, "eqtmp");
+            break;
+        case cmp_operator::CMP_OPERATOR_GE:
+            _result = _builder.CreateFCmpOGE(left_val, right_val, "getmp");
+            break;
+        case cmp_operator::CMP_OPERATOR_GT:
+            _result = _builder.CreateFCmpOGT(left_val, right_val, "gttmp");
+            break;
+        case cmp_operator::CMP_OPERATOR_LE:
+            _result = _builder.CreateFCmpOLE(left_val, right_val, "letmp");
+            break;
+        case cmp_operator::CMP_OPERATOR_LT:
+            _result = _builder.CreateFCmpOLT(left_val, right_val, "lttmp");
+            break;
+        case cmp_operator::CMP_OPERATOR_NE:
+            _result = _builder.CreateFCmpONE(left_val, right_val, "netmp");
+    }
 }
 
 void code_generator::visit_range(range_expression& expr)
@@ -465,7 +593,53 @@ void code_generator::visit_range(range_expression& expr)
 
 void code_generator::visit_if(if_expression& expr)
 {
+    Function* cur_fn = _builder.GetInsertBlock()->getParent();
 
+    auto& condition = *expr.condition();
+    Value* cond_val = visit_child(condition);
+    if (!cond_val)
+    {
+        return;
+    }
+
+    if (condition.result_type() == value_type::VALUE_TYPE_SCALAR)
+    {
+        Value* ne_zero = _builder.CreateFCmpONE(
+            cond_val, 
+            ConstantFP::get(_context, APFloat(0.0)), 
+            "nezerotmp");
+        cond_val = ne_zero;
+    }
+
+    BasicBlock* then_block = BasicBlock::Create(_context, "then", cur_fn);
+    BasicBlock* else_block = BasicBlock::Create(_context, "else", cur_fn);
+    BasicBlock* end_block = BasicBlock::Create(_context, "endif", cur_fn);
+    _builder.CreateCondBr(cond_val, then_block, else_block);
+
+    _builder.SetInsertPoint(then_block);
+    auto& then = *expr.then();
+    Value* then_val = visit_child(then);
+    if (!then_val)
+    {
+        return;
+    }
+
+    _builder.CreateBr(end_block);
+
+    _builder.SetInsertPoint(else_block);
+    auto& else_branch = *expr.else_branch();
+    Value* else_val = visit_child(else_branch);
+    if (!else_val)
+    {
+        return;
+    }
+
+    _builder.CreateBr(end_block);
+    _builder.SetInsertPoint(end_block);
+    PHINode* phi = _builder.CreatePHI(convert(expr.result_type(), nullptr), 2, "iftmp");
+    phi->addIncoming(then_val, then_block);
+    phi->addIncoming(else_val, else_block);
+    _result = phi;
 }
 
 void code_generator::visit_function(function_expression& expr)
@@ -512,6 +686,8 @@ Type* code_generator::convert(value_type source, StructType* matrix_type)
             return PointerType::get(_context, 0);
         case value_type::VALUE_TYPE_SCALAR:
             return Type::getDoubleTy(_context);
+        case value_type::VALUE_TYPE_BOOL:
+            return Type::getInt1Ty(_context);
         default:
             return Type::getVoidTy(_context);
     }

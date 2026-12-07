@@ -10,17 +10,56 @@ using namespace calc;
 
 void syntax_analyzer::visit_or(or_expression& expr)
 {
-
+    visit_logical_operator(expr);
 }
 
 void syntax_analyzer::visit_and(and_expression& expr)
 {
+    visit_logical_operator(expr);
+}
 
+void syntax_analyzer::visit_logical_operator(binary_expression& expr)
+{
+    auto& left = *expr.left();
+    auto& right = *expr.right();
+    visit(left);
+    visit(right);
+    if (_has_errors)
+    {
+        return;
+    }
+
+    if (left.result_type() != value_type::VALUE_TYPE_BOOL &&
+        right.result_type() != value_type::VALUE_TYPE_BOOL &&
+        left.result_type() != value_type::VALUE_TYPE_SCALAR &&
+        right.result_type() != value_type::VALUE_TYPE_SCALAR)
+    {
+        _log(expr.start().location(), "error: operands for logical operators must be scalar or boolean values.");
+        _has_errors = true;        
+    }
+
+    expr.result_type(value_type::VALUE_TYPE_BOOL);
 }
 
 void syntax_analyzer::visit_cmp(cmp_expression& expr)
 {
+    auto& left = *expr.left();
+    auto& right = *expr.right();
+    visit(left);
+    visit(right);
+    if (_has_errors)
+    {
+        return;
+    }
 
+    if (left.result_type() != value_type::VALUE_TYPE_SCALAR &&
+        right.result_type() != value_type::VALUE_TYPE_SCALAR)
+    {
+        _log(expr.start().location(), "Comparisons are only supported for scalar values.");
+        _has_errors = true;
+    }
+
+    expr.result_type(value_type::VALUE_TYPE_BOOL);
 }
 
 void syntax_analyzer::visit_add(add_expression& expr)
@@ -88,7 +127,19 @@ void syntax_analyzer::visit_mul(mul_expression& expr)
 void syntax_analyzer::visit_unary(unary_expression& expr)
 {
     visit(*expr.operand());
-    expr.result_type(expr.operand()->result_type());
+    auto operand_result_type = expr.operand()->result_type(); 
+    expr.result_type(operand_result_type);
+    if (expr.op() == unary_operator::UNARY_OPERATOR_NOT)
+    {
+        expr.result_type(value_type::VALUE_TYPE_BOOL);
+        
+        if (operand_result_type != value_type::VALUE_TYPE_BOOL &&
+            operand_result_type != value_type::VALUE_TYPE_SCALAR)
+        {
+            _log(expr.start().location(), "error: logical not is only supported for boolean and scalar values.");
+            _has_errors = true;
+        }
+    }
 }
 
 void syntax_analyzer::visit_call(call_expression& expr)
@@ -296,12 +347,69 @@ void syntax_analyzer::visit_transpose(transpose_expression& expr)
 
 void syntax_analyzer::visit_range(range_expression& expr)
 {
+    expression& from = *expr.from();
+    expression& to = *expr.to();
+    visit(from);
+    if (_has_errors)
+    {
+        return;
+    }
 
+    visit(to);
+    if (_has_errors)
+    {
+        return;
+    }
+
+    if (from.result_type() != value_type::VALUE_TYPE_SCALAR ||
+        to.result_type() != value_type::VALUE_TYPE_SCALAR)
+    {
+        _log(from.start().location(), "error: range operator only supports scalar operands.");
+        _has_errors = true;
+    }
+
+    expr.result_type(value_type::VALUE_TYPE_MATRIX);
 }
 
 void syntax_analyzer::visit_if(if_expression& expr)
 {
+    expression& cond = *expr.condition();
+    expression& then = *expr.then();
+    expression& else_branch = *expr.else_branch();
 
+    visit(cond);
+    if (_has_errors)
+    {
+        return;
+    }
+
+    if (cond.result_type() != value_type::VALUE_TYPE_BOOL && 
+        cond.result_type() != value_type::VALUE_TYPE_SCALAR)
+    {
+        _log(cond.start().location(), "Condition must be a boolean or scalar value.");
+        _has_errors = true;
+        return;
+    }
+
+    visit(then);
+    if (_has_errors)
+    {
+        return;
+    }
+
+    visit(else_branch);
+    if (_has_errors)
+    {
+        return;
+    }
+
+    if (then.result_type() != else_branch.result_type())
+    {
+        _log(else_branch.start().location(), "error: else branch must be the same type as the then branch.");
+        _has_errors = true;
+    }
+
+    expr.result_type(then.result_type());
 }
 
 void syntax_analyzer::visit_function(function_expression& expr)
