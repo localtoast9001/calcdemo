@@ -3,6 +3,21 @@ An LLVM front-end that does calculator functions with matrices. This was meant a
 
 # Building with Clang
 
+On Debian or Ubuntu, install Clang and the LLVM development tools:
+
+```sh
+sudo apt update
+sudo apt install clang llvm-dev
+llvm-config --version
+```
+
+If your distribution installs a versioned command such as `llvm-config-21`, use
+its full path when configuring, for example:
+
+```sh
+cmake --preset clang -DLLVM_CONFIG_EXECUTABLE="$(command -v llvm-config-21)"
+```
+
 Configure and build with the Clang preset:
 
 ```sh
@@ -15,6 +30,8 @@ or newer, Clang (`clang++`), and LLVM development tools including `llvm-config`
 on `PATH`. To use a specific LLVM installation, set `LLVM_CONFIG_EXECUTABLE`
 when configuring. Direct single-configuration CMake builds also default to
 Debug; set `CMAKE_BUILD_TYPE` to select another build type.
+
+> **Platform requirement:** This project requires LLVM 21 development files (`llvm-21-dev`) and Ubuntu 26.04 LTS or a compatible distribution with LLVM 21 packages. LLVM 18 and the unversioned `llvm-dev` package on Ubuntu 24.04 do not provide the required API/layout.
 
 # Usage
 Launch the main executable with no arguments. The console app is interactive. Enter an expression to calculate on a line and hit _enter_. It will parse, generate LLVM IR, JIT, and evaluate the expression using exported functions. Exit the app by typing `q` and hitting _enter_.  
