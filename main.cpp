@@ -368,9 +368,21 @@ void print_parsed(block_body& root)
 
     for (auto st : root.statements())
     {
-        auto ast = static_cast<assign_statement*>(st);
-        cout << ast->var_name() << "=" << endl;
-        printer.visit(*ast->value());
+        switch (st->type())
+        {
+            case statement_type::STATEMENT_FUNCTION:
+            {
+                auto fnst = static_cast<function_statement*>(st);
+                cout << "function " << fnst->name() << endl;
+                printer.visit(*fnst->body());
+            } break;
+            case statement_type::STATEMENT_ASSIGN:
+            {
+                auto ast = static_cast<assign_statement*>(st);
+                cout << ast->var_name() << "=" << endl;
+                printer.visit(*ast->value());
+            } break;
+        }
     }
 
     printer.visit(*root.final());    

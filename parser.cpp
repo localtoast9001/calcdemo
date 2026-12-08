@@ -767,41 +767,83 @@ unique_ptr<expression> parser::parse_block()
 unique_ptr<block_body> parser::parse_block_body()
 {
     list<unique_ptr<statement>> statements;
-    auto expr = parse_expression();
-    if (!expr)
-    {
-        return nullptr;
-    }
+
+    unique_ptr<expression> expr;
 
     auto tok = _reader.peek();
-    while (tok && tok->is_symbol('='))
+    while (tok && !expr)
     {
-        if (expr->type() != expression_type::EXPRESSION_VAR)
+        if (tok->type() == token_type::TOKEN_KEYWORD && tok->keyword() == keyword_value::KEYWORD_FUNCTION)
         {
-            log()(tok->location(), "Expected variable name left of assignment operator.");
-            return nullptr;
+            auto fn_start = std::move(tok);
+            _reader.read();
+            
+            auto fn_name = _reader.read();
+            if (!fn_name || fn_name->type() != token_type::TOKEN_IDENTIFIER)
+            {
+                log()(fn_name ? fn_name->location() : _reader.loc(), "error: identifier expected for function name.");
+                return nullptr;
+            }
+
+            auto p_list = parse_param_list();
+            if (!p_list)
+            {
+                return nullptr;
+            }
+
+            auto body = parse_block();
+            if (!body)
+            {
+                return nullptr;
+            }
+
+            statements.push_back(make_unique<function_statement>(
+                *fn_start,
+                fn_name->text(),
+                std::move(p_list),
+                std::move(body)));
         }
-
-        const var_expression* var_expr = static_cast<var_expression*>(expr.get());
-        string var_name = var_expr->identifier();
-
-        _reader.read();
-
-        auto value_expr = parse_expression();
-        if (!value_expr)
+        else
         {
-            return nullptr;
-        }
+            expr = parse_expression();
+            if (!expr)
+            {
+                return nullptr;
+            }
 
-        auto assign_st = make_unique<assign_statement>(
-            expr->start(),
-            var_name,
-            std::move(value_expr));
-        statements.push_back(std::move(assign_st));
+            tok = _reader.peek();
+            if (!tok || !tok->is_symbol('='))
+            {
+                break;
+            }
 
-        if (!expect(';'))
-        {
-            return nullptr;
+            if (expr->type() != expression_type::EXPRESSION_VAR)
+            {
+                log()(tok->location(), "Expected variable name left of assignment operator.");
+                return nullptr;
+            }
+
+            const var_expression* var_expr = static_cast<var_expression*>(expr.get());
+            string var_name = var_expr->identifier();
+
+            _reader.read(); // read '='
+
+            auto value_expr = parse_expression();
+            if (!value_expr)
+            {
+                return nullptr;
+            }
+
+            auto assign_st = make_unique<assign_statement>(
+                expr->start(),
+                var_name,
+                std::move(value_expr));
+            statements.push_back(std::move(assign_st));
+
+            if (!expect(';'))
+            {
+                return nullptr;
+            }
         }
 
         // allow more than one ';' between statements.
@@ -811,15 +853,6 @@ unique_ptr<block_body> parser::parse_block_body()
             _reader.read();
             tok = _reader.peek();
         }
-
-        // look for the next variable or the last expression.
-        expr = parse_expression();
-        if (!expr)
-        {
-            return nullptr;
-        }
-
-        tok = _reader.peek(); // look for the '='
     }
 
     return make_unique<block_body>(std::move(statements), std::move(expr));

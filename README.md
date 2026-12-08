@@ -190,7 +190,9 @@ A program is a series of assignment statements followed by a single expression. 
 Block expressions, enclosed in `{` `}` can further be used to organize the program by allowing local variables to be defined within that scope.  
 
 ## Functions
-Functions are declared using expressions starting with the `function` keyword followed by a parameter list, a comma-delimited list of identifiers for parameter names. Scalar parameters are unqualified names. Matrix parameters are followed by `[]`. Function parameters are qualified with a parameter list followed by an optional `[]` if that function is expected to return a matrix instead of a scalar value. Functions of functions can be specified as a series of parameter lists. Only when function types appear in a parameter list does the return type of the function need to be specified; otherwise, it is implied by the body of the expression and its arguments given.    
+Functions are declared using expressions starting with the `function` keyword followed by a parameter list, a comma-delimited list of identifiers for parameter names. Scalar parameters are unqualified names. Matrix parameters are followed by `[]`. Function parameters are qualified with a parameter list followed by an optional `[]` if that function is expected to return a matrix instead of a scalar value. Functions of functions can be specified as a series of parameter lists. Only when function types appear in a parameter list does the return type of the function need to be specified; otherwise, it is implied by the body of the expression and its arguments given.  
+
+Functions can also be defined using a function statement, similar to Javascript. This is the only way a function can reference itself to do recursion. The function body must be a block expression.  
 
 _Example_ - A function foo returning a scalar value with two scalar parameters:  
     `foo = function (x, y) x * x + y * y;`  
@@ -203,7 +205,7 @@ _Example_ - A function that takes a function of a function as a parameter.
 > foo = function (f(x)()) {
 >     g = f();
 >     [ g(1), g(2), g(3) ] 
-> }
+> };
 > ```  
 
 The body of a function is either a single expression or a block expression used to define local variables within the function. The body of a function is its own scope for variable name resolution. Functions have variables in scope that are declared before the function. Attempts to redefine these will create a new variable within the function scope.  
@@ -217,16 +219,16 @@ _Example_ - Referencing a variable outside the function:
 > = 2.54  
 > ```
 
-_Example_ - Recusive function call:  
+_Example_ - Recursive function call:  
 > ```
-> fib = function (n) {  
+> funcion fib (n) {  
 >     if (n == 0)   
 >         0  
 >     else if (n == 1)  
 >         1  
 >     else  
 >         fib(n - 2) + fib(n - 1)  
-> }  
+> }
 > ```  
 
 ## Lambdas
@@ -320,8 +322,9 @@ The exponent starts with `e` or `E` then an optional sign `-` or `+`, then one o
 *param_list* ::= *param_decl* [ `,` *param_decl* ]*  
 *param_decl* ::= _identifier_ [ *param_type_qualifier* ]  
 *param_type_qualifier* ::= [ `[` `]` ] [ `(` _e_ | *param_list* `)` ]*  
-*block_body* ::= [ *assignment_statement* ( `;` )* ]* *expression*  
-*assignment_statement* ::= _identifier_ `=` *expression*  
+*block_body* ::= [ *assignment_statement* | *function_statement* ]* *expression*  
+*assignment_statement* ::= _identifier_ `=` *expression* ( `;` )*
+*function_statement* ::= `function` _identifier  `(` _e_ | *param_list* `)` *block_expression*  
 *or_expression* ::= [ *or_expression* ( `||` ) ] *and_expression*  
 *and_expression* ::= [ *and_expression* ( `&&` ) ] *cmp_expression*  
 *cmp_expression* ::= [ *cmp_expression* ( `<` | `>` | `<=` | `>=` | `<>` | `==` ) ] *add_expression*  

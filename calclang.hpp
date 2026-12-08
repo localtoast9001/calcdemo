@@ -328,12 +328,28 @@ namespace calc
         {
         }
 
+        function_info(
+            const std::string& name, 
+            const function_type& signature, 
+            const std::string& extern_symbol,
+            const std::map<std::string, value_type>& captures,
+            bool can_fail = false)
+        : 
+            _name(name),
+            _signature(signature), 
+            _extern_symbol(extern_symbol), 
+            _captures(captures),
+            _can_fail(can_fail)
+        {
+        }
+
         function_info(const function_info& copy)
         :
             _name(copy._name),
             _signature(copy._signature),
             _extern_symbol(copy._extern_symbol),
-            _can_fail(copy._can_fail)
+            _can_fail(copy._can_fail),
+            _captures(copy._captures)
         {
         }
 
@@ -344,6 +360,7 @@ namespace calc
             _name = copy._name;
             _signature = copy._signature;
             _extern_symbol = copy._extern_symbol;
+            _captures = copy._captures;
             return *this;
         }
 
@@ -367,11 +384,77 @@ namespace calc
             return _can_fail;
         }
 
+        const std::map<std::string, value_type>& captures() const
+        {
+            return _captures;
+        }
+
     private:
         std::string _name;
         function_type _signature;
         std::string _extern_symbol;
         bool _can_fail;
+        std::map<std::string, value_type> _captures;
+    };
+
+    enum symbol_type
+    {
+        SYMBOL_TYPE_NONE = 0,
+        SYMBOL_TYPE_CONSTANT,
+        SYMBOL_TYPE_GLOBAL,
+        SYMBOL_TYPE_LOCAL,
+        SYMBOL_TYPE_CAPTURE_MEMBER,
+        SYMBOL_TYPE_PARAM,
+    };
+
+    /**
+     * Information about a symbol created in the syntax analysis phase.
+     */
+    class symbol_info
+    {
+    public:
+        symbol_info();
+        symbol_info(const std::string& name, symbol_type sym_type, const value_type& data_type)
+        : _name(name), _type(sym_type), _data_type(data_type)
+        {
+        }
+
+        symbol_info(const symbol_info& copy);
+        symbol_info(symbol_info&& move);
+
+        ~symbol_info() = default;
+
+        const std::string& name() const { return _name; }
+        symbol_type type() const { return _type; }
+        value_type data_type() const { return _data_type; }
+
+        symbol_info& operator=(const symbol_info& copy);
+        symbol_info& operator=(symbol_info& move);
+    private:
+        std::string _name;
+        symbol_type _type;
+        value_type _data_type;
+    };
+
+    /**
+     * Scope used for symbol resolution and function generation.
+     */
+    class scope
+    {
+    public:
+        scope(scope* parent = nullptr)
+        : _parent(parent)
+        {
+        }
+
+        ~scope() = default;
+
+        const symbol_info* find(const std::string& name, const scope*& owning_scope) const;
+
+    private:
+        scope* _parent;
+        std::list<std::unique_ptr<scope>> _child_scopes;
+        std::map<std::string, symbol_info> _symbols;
     };
 
     /**
@@ -478,6 +561,7 @@ namespace calc
     enum statement_type
     {
         STATEMENT_ASSIGN = 0,
+        STATEMENT_FUNCTION,
     };
 
     class statement_visitor;
@@ -539,6 +623,40 @@ namespace calc
         std::unique_ptr<expression> _value;
     };
 
+    class param_list;
+
+    /**
+     * @brief A statement that declares a function. This is the only way to do recursive functions.
+     */
+    class function_statement : public statement
+    {
+    public:
+        function_statement(
+            const token& start,
+            const std::string& name,
+            std::unique_ptr<param_list>&& params,
+            std::unique_ptr<expression>&& body)
+        : statement(start), _name(name), _params(std::move(params)), _body(std::move(body))
+        {
+        }
+
+        virtual ~function_statement() = default;
+
+        const std::string& name() const { return _name; }
+        const param_list& params() const { return *_params.get(); }
+        param_list& params() { return *_params.get(); }
+        const expression* body() const { return _body.get(); }
+        expression* body() { return _body.get(); }
+
+        virtual statement_type type() const override;
+        virtual void accept(statement_visitor& v) override;
+
+    private:
+        std::string _name;
+        std::unique_ptr<param_list> _params;
+        std::unique_ptr<expression> _body;
+    };
+
     /**
      * @brief Interface for visitor pattern for statements used by syntax analysis and code generation.
      */
@@ -553,6 +671,7 @@ namespace calc
         }
 
         virtual void visit_assign(assign_statement& s) = 0;
+        virtual void visit_function(function_statement& s) = 0;
     };
 
     /**
@@ -1501,6 +1620,25 @@ namespace calc
         virtual void visit_block(block_expression& expr) override;
 
     private:
+        class statement_analyzer : public statement_visitor
+        {
+        public:
+            statement_analyzer(logger log, library& lib)
+            : _log(log), _lib(lib), _has_errors(false)
+            {
+            }
+
+            virtual void visit_assign(assign_statement& s) override;
+            virtual void visit_function(function_statement& s) override;
+
+            bool has_error() const { return _has_errors; }
+
+        private:
+            logger _log;
+            bool _has_errors;
+            library& _lib;
+        };
+
         logger _log;
         bool _has_errors;
         library& _lib;

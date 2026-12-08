@@ -419,5 +419,34 @@ void syntax_analyzer::visit_function(function_expression& expr)
 
 void syntax_analyzer::visit_block(block_expression& expr)
 {
+    statement_analyzer sta(_log, _lib);
+    auto& body = expr.body();
+    for (auto st : body.statements())
+    {
+        sta.visit(*st);
+        if (sta.has_error())
+        {
+            _has_errors = true;
+            return;
+        }
+    }
+
+    visit(*body.final());
+    expr.result_type(body.final()->result_type());
+}
+
+void syntax_analyzer::statement_analyzer::visit_assign(assign_statement& s)
+{
+    syntax_analyzer value_sa(_log, _lib);
+    value_sa.visit(*s.value());
+    if (value_sa.has_errors())
+    {
+        _has_errors = true;
+    }
+}
+
+void syntax_analyzer::statement_analyzer::visit_function(function_statement& s)
+{
     
 }
+
