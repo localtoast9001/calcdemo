@@ -120,10 +120,7 @@ namespace calc
         keyword_value _keyword;
     };
 
-    /**
-     * Indicates the data type of values that are supported by calc expressions.
-     */
-    enum value_type
+    enum value_type_primitive
     {
         VALUE_TYPE_NONE = 0,
         VALUE_TYPE_SCALAR,
@@ -132,13 +129,110 @@ namespace calc
         VALUE_TYPE_BOOL,
     };
 
+    class function_type;
+
+    /**
+     * Indicates the data type of values that are supported by calc expressions.
+     */
+    class value_type
+    {
+    public:
+        value_type()
+        : _primitive(VALUE_TYPE_NONE)
+        {
+        }
+    
+        value_type(const value_type& copy)
+        : _primitive(copy._primitive), _fn_type()
+        {
+            if (copy._fn_type)
+            {
+                _fn_type = std::make_unique<function_type>(*copy._fn_type);
+            }
+        }
+
+        value_type(value_type&& move)
+        : _primitive(move._primitive), _fn_type(std::move(move._fn_type))
+        {
+        }
+
+        value_type(value_type_primitive p)
+        : _primitive(p), _fn_type()
+        {
+        }
+
+        value_type(const function_type& fn)
+        : _primitive(VALUE_TYPE_DELEGATE), _fn_type(std::make_unique<function_type>(fn))
+        {
+        }
+
+        ~value_type() = default;
+
+        value_type& operator=(const value_type& copy)
+        {
+            _primitive = copy._primitive;
+            _fn_type.reset();
+            if (copy._fn_type)
+            {
+                _fn_type = std::make_unique<function_type>(*copy._fn_type);
+            }
+
+            return *this;
+        }
+
+        value_type& operator=(value_type&& move)
+        {
+            _primitive = move._primitive;
+            _fn_type = std::move(move._fn_type);
+            return *this;
+        }
+
+        value_type_primitive primitive() const
+        {
+            return _primitive;
+        }
+
+        const function_type& fn_type() const
+        {
+            return *_fn_type;
+        }
+
+        bool operator==(const value_type& other) const;
+
+        bool operator!=(const value_type& other) const
+        {
+            return !(*this == other);
+        }
+
+        bool operator==(value_type_primitive other) const
+        {
+            return _primitive == other && other != VALUE_TYPE_DELEGATE;
+        }
+
+        bool operator!=(value_type_primitive other) const
+        {
+            return !(*this == other);
+        }
+
+        operator value_type_primitive() const
+        {
+            return _primitive;
+        }
+
+    private:
+        value_type_primitive _primitive;
+        std::unique_ptr<class function_type> _fn_type;
+    };
+
     /**
      * Describes the return and argument types for a function.
      */
     class function_type
     {
     public:
-        function_type(value_type return_type, const std::vector<value_type>& arg_types)
+        function_type(
+            const value_type& return_type, 
+            const std::vector<value_type>& arg_types)
         : _return_type(return_type), _arg_types(arg_types)
         {
         }
@@ -155,7 +249,8 @@ namespace calc
 
         ~function_type() = default;
 
-        value_type return_type() const
+
+        const value_type& return_type() const
         {
             return _return_type;
         }
@@ -177,6 +272,36 @@ namespace calc
             _return_type = move._return_type;
             _arg_types = std::move(move._arg_types);
             return *this;
+        }
+
+        bool operator==(const function_type& other) const
+        {
+            if (_return_type != other._return_type)
+            {
+                return false;
+            }
+
+            if (_arg_types.size() != other._arg_types.size())
+            {
+                return false;
+            }
+
+            for (size_t i = 0; i < _arg_types.size(); i++)
+            {
+                auto& lv = _arg_types[i];
+                auto& rv = other._arg_types[i];
+                if (lv != rv)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        bool operator !=(const function_type& other) const
+        {
+            return !(*this == other);
         }
 
     private:

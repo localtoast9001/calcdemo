@@ -56,9 +56,9 @@ void code_generator::visit_add(add_expression& expr)
     {
         case add_operator::ADD_OPERATOR_ADD:
             {
-                if (left_type == value_type::VALUE_TYPE_MATRIX)
+                if (left_type == value_type_primitive::VALUE_TYPE_MATRIX)
                 {
-                    if (right_type == value_type::VALUE_TYPE_MATRIX)
+                    if (right_type == value_type_primitive::VALUE_TYPE_MATRIX)
                     {
                         generate_add_matrix_matrix(left_val, right_val);
                     }
@@ -69,7 +69,7 @@ void code_generator::visit_add(add_expression& expr)
                 }
                 else
                 {
-                    if (right_type == value_type::VALUE_TYPE_MATRIX)
+                    if (right_type == value_type_primitive::VALUE_TYPE_MATRIX)
                     {
                         generate_add_scalar_matrix(left_val, right_val);
                     }
@@ -81,9 +81,9 @@ void code_generator::visit_add(add_expression& expr)
             } break;
         case add_operator::ADD_OPERATOR_SUB:
             {
-                if (left_type == value_type::VALUE_TYPE_MATRIX)
+                if (left_type == value_type_primitive::VALUE_TYPE_MATRIX)
                 {
-                    if (right_type == value_type::VALUE_TYPE_MATRIX)
+                    if (right_type == value_type_primitive::VALUE_TYPE_MATRIX)
                     {
                         generate_sub_matrix_matrix(left_val, right_val);
                     }
@@ -94,7 +94,7 @@ void code_generator::visit_add(add_expression& expr)
                 }
                 else
                 {
-                    if (right_type == value_type::VALUE_TYPE_MATRIX)
+                    if (right_type == value_type_primitive::VALUE_TYPE_MATRIX)
                     {
                         generate_sub_scalar_matrix(left_val, right_val);
                     }
@@ -123,7 +123,7 @@ void code_generator::visit_mul(mul_expression& expr)
     {
         case mul_operator::MUL_OPERATOR_DIV:
             {
-                if (left_type == value_type::VALUE_TYPE_MATRIX)
+                if (left_type == value_type_primitive::VALUE_TYPE_MATRIX)
                 {
                     generate_div_matrix_scalar(left_val, right_val);
                 }
@@ -137,9 +137,9 @@ void code_generator::visit_mul(mul_expression& expr)
             break;
         case mul_operator::MUL_OPERATOR_MUL:
             {
-                if (left_type == value_type::VALUE_TYPE_MATRIX)
+                if (left_type == value_type_primitive::VALUE_TYPE_MATRIX)
                 {
-                    if (right_type == value_type::VALUE_TYPE_MATRIX)
+                    if (right_type == value_type_primitive::VALUE_TYPE_MATRIX)
                     {
                         generate_mul_matrix_matrix(left_val, right_val);
                     }
@@ -150,7 +150,7 @@ void code_generator::visit_mul(mul_expression& expr)
                 }
                 else
                 {
-                    if (right_type == value_type::VALUE_TYPE_MATRIX)
+                    if (right_type == value_type_primitive::VALUE_TYPE_MATRIX)
                     {
                         generate_mul_scalar_matrix(left_val, right_val);
                     }
@@ -175,7 +175,7 @@ void code_generator::visit_unary(unary_expression& expr)
     {
         case unary_operator::UNARY_OPERATOR_NEG:
             {
-                if (expr.operand()->result_type() == value_type::VALUE_TYPE_MATRIX)
+                if (expr.operand()->result_type() == value_type_primitive::VALUE_TYPE_MATRIX)
                 {
                     Function* neg_fn = _module.getFunction("MATRIX_neg");
                     _result = _builder.CreateCall(neg_fn, { operand_val }, "negtmp");
@@ -188,7 +188,7 @@ void code_generator::visit_unary(unary_expression& expr)
             } break;
         case unary_operator::UNARY_OPERATOR_NOT:
             {
-                if (expr.operand()->result_type() == value_type::VALUE_TYPE_SCALAR)
+                if (expr.operand()->result_type() == value_type_primitive::VALUE_TYPE_SCALAR)
                 {
                     Value* cmp_ne = _builder.CreateFCmpONE(
                         operand_val,
@@ -231,7 +231,7 @@ void code_generator::visit_call(call_expression& expr)
             return;
         }
 
-        if (arg->result_type() == value_type::VALUE_TYPE_MATRIX)
+        if (arg->result_type() == value_type_primitive::VALUE_TYPE_MATRIX)
         {
             cleanup.push_back(arg_val);
         }
@@ -413,7 +413,7 @@ void code_generator::visit_pow(pow_expression& expr)
 
 void code_generator::visit_inv(inv_expression& expr)
 {
-    if (expr.operand()->result_type() == value_type::VALUE_TYPE_MATRIX)
+    if (expr.operand()->result_type() == value_type_primitive::VALUE_TYPE_MATRIX)
     {
         Function* inv_fn = _module.getFunction("MATRIX_inv");
         auto op_val = visit_child(*expr.operand());
@@ -462,7 +462,7 @@ void code_generator::visit_or(or_expression& expr)
         return;
     }
 
-    if (left.result_type() == value_type::VALUE_TYPE_SCALAR)
+    if (left.result_type() == value_type_primitive::VALUE_TYPE_SCALAR)
     {
         Value* cmp_ne = _builder.CreateFCmpONE(
             left_val,
@@ -484,7 +484,7 @@ void code_generator::visit_or(or_expression& expr)
         return;
     }
 
-    if (right.result_type() == value_type::VALUE_TYPE_SCALAR)
+    if (right.result_type() == value_type_primitive::VALUE_TYPE_SCALAR)
     {
         Value* cmp_ne = _builder.CreateFCmpONE(
             right_val,
@@ -511,7 +511,7 @@ void code_generator::visit_and(and_expression& expr)
         return;
     }
 
-    if (left.result_type() == value_type::VALUE_TYPE_SCALAR)
+    if (left.result_type() == value_type_primitive::VALUE_TYPE_SCALAR)
     {
         Value* cmp_ne = _builder.CreateFCmpONE(
             left_val,
@@ -533,7 +533,7 @@ void code_generator::visit_and(and_expression& expr)
         return;
     }
 
-    if (right.result_type() == value_type::VALUE_TYPE_SCALAR)
+    if (right.result_type() == value_type_primitive::VALUE_TYPE_SCALAR)
     {
         Value* cmp_ne = _builder.CreateFCmpONE(
             right_val,
@@ -602,7 +602,7 @@ void code_generator::visit_if(if_expression& expr)
         return;
     }
 
-    if (condition.result_type() == value_type::VALUE_TYPE_SCALAR)
+    if (condition.result_type() == value_type_primitive::VALUE_TYPE_SCALAR)
     {
         Value* ne_zero = _builder.CreateFCmpONE(
             cond_val, 
@@ -636,7 +636,7 @@ void code_generator::visit_if(if_expression& expr)
 
     _builder.CreateBr(end_block);
     _builder.SetInsertPoint(end_block);
-    PHINode* phi = _builder.CreatePHI(convert(expr.result_type(), nullptr), 2, "iftmp");
+    PHINode* phi = _builder.CreatePHI(convert(expr.result_type()), 2, "iftmp");
     phi->addIncoming(then_val, then_block);
     phi->addIncoming(else_val, else_block);
     _result = phi;
@@ -678,30 +678,30 @@ void code_generator::break_on_fail()
     _builder.SetInsertPoint(next_block);
 }
 
-Type* code_generator::convert(value_type source, StructType* matrix_type)
+Type* code_generator::convert(value_type source)
 {
-    switch (source)
+    switch (source.primitive())
     {
-        case value_type::VALUE_TYPE_MATRIX:
+        case value_type_primitive::VALUE_TYPE_MATRIX:
             return PointerType::get(_context, 0);
-        case value_type::VALUE_TYPE_SCALAR:
+        case value_type_primitive::VALUE_TYPE_SCALAR:
             return Type::getDoubleTy(_context);
-        case value_type::VALUE_TYPE_BOOL:
+        case value_type_primitive::VALUE_TYPE_BOOL:
             return Type::getInt1Ty(_context);
         default:
-            return Type::getVoidTy(_context);
+            return PointerType::get(_context, 0);
     }
 }
 
-FunctionType* code_generator::convert(const function_type& source, StructType* matrix_type)
+FunctionType* code_generator::convert(const function_type& source)
 {
     vector<Type*> args;
     for (auto source_arg : source.arg_types())
     {
-        args.push_back(convert(source_arg, matrix_type));
+        args.push_back(convert(source_arg));
     }
 
-    return FunctionType::get(convert(source.return_type(), matrix_type), args, false);
+    return FunctionType::get(convert(source.return_type()), args, false);
 }
 
 StructType* code_generator::create_matrix_type()
@@ -721,12 +721,12 @@ void code_generator::declare_externs()
 {
     auto matrix_type = create_matrix_type();
     declare_error_helpers();
-    declare_matrix_helpers(matrix_type);
+    declare_matrix_helpers();
     for (auto it = _lib.functions().begin(); it != _lib.functions().end(); it++)
     {
         // register based on the external symbol, not the name used by the expressions.
         auto& fn_info = *it->second;
-        auto fn_type = convert(fn_info.signature(), matrix_type);
+        auto fn_type = convert(fn_info.signature());
         Function::Create(
             fn_type, 
             Function::ExternalLinkage,
@@ -755,10 +755,10 @@ void code_generator::declare_error_helpers()
         &_module);
 }
 
-void code_generator::declare_matrix_helpers(StructType* matrix_type)
+void code_generator::declare_matrix_helpers()
 {
     // function to allocate matrix.
-    auto mat_ptr_type = convert(value_type::VALUE_TYPE_MATRIX, matrix_type);
+    auto mat_ptr_type = convert(value_type_primitive::VALUE_TYPE_MATRIX);
     auto int_type = Type::getInt32Ty(_context);
     auto double_type = Type::getDoubleTy(_context);
     auto alloc_fn_type = FunctionType::get(

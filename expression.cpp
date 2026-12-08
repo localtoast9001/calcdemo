@@ -9,6 +9,6 @@ using namespace calc;
 using namespace std;
 
 expression::expression(const token& start)
-: parse_node(start)
+: parse_node(start), _result_type()
 {
 }

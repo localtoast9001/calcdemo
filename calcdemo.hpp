@@ -89,12 +89,12 @@ namespace calc
     protected:
         llvm::Value* visit_child(expression& expr);
 
-        llvm::Type* convert(value_type source, llvm::StructType* matrix_type);
-        llvm::FunctionType* convert(const function_type& source, llvm::StructType* matrix_type);
+        llvm::Type* convert(value_type source);
+        llvm::FunctionType* convert(const function_type& source);
         llvm::StructType* create_matrix_type();
 
         void declare_error_helpers();
-        void declare_matrix_helpers(llvm::StructType* matrix_type);
+        void declare_matrix_helpers();
 
         void free_matrix(llvm::Value* m);
         void break_on_fail();

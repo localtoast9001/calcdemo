@@ -139,12 +139,12 @@ bool library::find(const string& name, double& value) const
 void library::init()
 {
     function_type unary_function_type(
-        value_type::VALUE_TYPE_SCALAR, 
-        { value_type::VALUE_TYPE_SCALAR });
+        value_type_primitive::VALUE_TYPE_SCALAR, 
+        { value_type_primitive::VALUE_TYPE_SCALAR });
 
     function_type binary_function_type(
-        value_type::VALUE_TYPE_SCALAR,
-        vector<value_type>(2, value_type::VALUE_TYPE_SCALAR));
+        value_type_primitive::VALUE_TYPE_SCALAR,
+        vector<value_type>(2, value_type_primitive::VALUE_TYPE_SCALAR));
 
     for (const auto& fr : UnaryScalarFunctions)
     {
@@ -157,48 +157,48 @@ void library::init()
     }
 
     function_type unary_m_of_m_fn_type(
-        value_type::VALUE_TYPE_MATRIX,
-        { value_type::VALUE_TYPE_MATRIX });
+        value_type_primitive::VALUE_TYPE_MATRIX,
+        { value_type_primitive::VALUE_TYPE_MATRIX });
     function_type unary_m_of_s_fn_type(
-        value_type::VALUE_TYPE_MATRIX,
-        { value_type::VALUE_TYPE_SCALAR });
+        value_type_primitive::VALUE_TYPE_MATRIX,
+        { value_type_primitive::VALUE_TYPE_SCALAR });
     function_type unary_s_of_m_fn_type(
-        value_type::VALUE_TYPE_SCALAR,
-        { value_type::VALUE_TYPE_MATRIX });
+        value_type_primitive::VALUE_TYPE_SCALAR,
+        { value_type_primitive::VALUE_TYPE_MATRIX });
 
     function_type binary_m_of_s_s_fn_type(
-        value_type::VALUE_TYPE_MATRIX,
+        value_type_primitive::VALUE_TYPE_MATRIX,
         {
-            value_type::VALUE_TYPE_SCALAR,
-            value_type::VALUE_TYPE_SCALAR
+            value_type_primitive::VALUE_TYPE_SCALAR,
+            value_type_primitive::VALUE_TYPE_SCALAR
         });
     function_type binary_m_of_m_s_fn_type(
-        value_type::VALUE_TYPE_MATRIX,
+        value_type_primitive::VALUE_TYPE_MATRIX,
         {
-            value_type::VALUE_TYPE_MATRIX,
-            value_type::VALUE_TYPE_SCALAR
+            value_type_primitive::VALUE_TYPE_MATRIX,
+            value_type_primitive::VALUE_TYPE_SCALAR
         });
     function_type binary_m_of_m_m_fn_type(
-        value_type::VALUE_TYPE_MATRIX,
+        value_type_primitive::VALUE_TYPE_MATRIX,
         {
-            value_type::VALUE_TYPE_MATRIX,
-            value_type::VALUE_TYPE_MATRIX
+            value_type_primitive::VALUE_TYPE_MATRIX,
+            value_type_primitive::VALUE_TYPE_MATRIX
         });
 
     function_type m_of_m_s_s_fn_type(
-        value_type::VALUE_TYPE_MATRIX,
+        value_type_primitive::VALUE_TYPE_MATRIX,
         {
-            value_type::VALUE_TYPE_MATRIX,
-            value_type::VALUE_TYPE_SCALAR,
-            value_type::VALUE_TYPE_SCALAR
+            value_type_primitive::VALUE_TYPE_MATRIX,
+            value_type_primitive::VALUE_TYPE_SCALAR,
+            value_type_primitive::VALUE_TYPE_SCALAR
         });
     function_type m_of_m_s_s_s_fn_type(
-        value_type::VALUE_TYPE_MATRIX,
+        value_type_primitive::VALUE_TYPE_MATRIX,
         {
-            value_type::VALUE_TYPE_MATRIX,
-            value_type::VALUE_TYPE_SCALAR,
-            value_type::VALUE_TYPE_SCALAR,
-            value_type::VALUE_TYPE_SCALAR,
+            value_type_primitive::VALUE_TYPE_MATRIX,
+            value_type_primitive::VALUE_TYPE_SCALAR,
+            value_type_primitive::VALUE_TYPE_SCALAR,
+            value_type_primitive::VALUE_TYPE_SCALAR,
         });
 
     for (const auto& fr : UnaryMatrixOfMatrixFunctions)

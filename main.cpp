@@ -415,7 +415,7 @@ bool run_parsed(block_body& root)
 
     auto expr_sym = ExitOnErr(jit->lookup("calc_main"));
 
-    if (calc_main_rt == value_type::VALUE_TYPE_SCALAR)
+    if (calc_main_rt == value_type_primitive::VALUE_TYPE_SCALAR)
     {
         double (*func)() = expr_sym.toPtr<double (*)()>();
 
@@ -465,7 +465,7 @@ Function* gen_calc_main(
     IRBuilder<>& builder)
 {
     value_type result_type = root->result_type();
-    Type* calc_main_rt = result_type == value_type::VALUE_TYPE_MATRIX ?
+    Type* calc_main_rt = result_type == value_type_primitive::VALUE_TYPE_MATRIX ?
         PointerType::get(context, 0) :
         Type::getDoubleTy(context);
 
@@ -501,7 +501,7 @@ Function* gen_calc_main(
     // fill in the error block.
     calc_main_fn->insert(calc_main_fn->end(), fail_block);
     builder.SetInsertPoint(fail_block);
-    Value* fail_result = result_type == value_type::VALUE_TYPE_MATRIX ?
+    Value* fail_result = result_type == value_type_primitive::VALUE_TYPE_MATRIX ?
         ConstantPointerNull::getNullValue(PointerType::get(context, 0)) :
         ConstantFP::get(context, APFloat(0.0));
     builder.CreateRet(fail_result);
