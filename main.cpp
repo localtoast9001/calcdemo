@@ -296,7 +296,8 @@ bool run_parsed(block_body& root);
 void print_parsed(block_body& root);
 Function* gen_calc_main(
     library& lib,
-    expression* root,
+    block_body& root,
+    module_builder& mb,
     LLVMContext& context,
     Module& module,
     IRBuilder<>& builder);
@@ -400,8 +401,12 @@ bool run_parsed(block_body& root)
     library lib;
     lib.init();
 
-    syntax_analyzer analyzer(message_log, lib);
-    analyzer.visit(*root.final());
+    module_builder mb;
+    scope global_scope(mb);
+    global_scope.init(lib);
+
+    syntax_analyzer analyzer(message_log, global_scope);
+    analyzer.visit_block_body(root);
     if (analyzer.has_errors())
     {
         return false;
@@ -411,10 +416,15 @@ bool run_parsed(block_body& root)
 
     Function* calc_main_fn = gen_calc_main(
         lib,
-        root.final(),
+        root,
+        mb,
         *context,
         *module,
         *builder);
+    if (!calc_main_fn)
+    {
+        return false;
+    }
 
     module->print(errs(), nullptr);
 
@@ -471,12 +481,13 @@ bool run_parsed(block_body& root)
 
 Function* gen_calc_main(
     library& lib,
-    expression* root,
+    block_body& root,
+    module_builder& mb,
     LLVMContext& context,
     Module& module,
     IRBuilder<>& builder)
 {
-    value_type result_type = root->result_type();
+    value_type result_type = root.final()->result_type();
     Type* calc_main_rt = result_type == value_type_primitive::VALUE_TYPE_MATRIX ?
         PointerType::get(context, 0) :
         Type::getDoubleTy(context);
@@ -496,11 +507,11 @@ Function* gen_calc_main(
     builder.SetInsertPoint(bb);
 
     BasicBlock* fail_block = BasicBlock::Create(context, "fail");
-    code_generator gen(message_log, lib, context, module, builder, fail_block);
-    gen.declare_externs();
+    code_generator_context ctx(message_log, mb, lib, context, module, builder, fail_block);
+    code_generator gen(ctx);
 
-    // Fill in the function body.
-    gen.visit(*root);
+    // Fill in the program body.
+    gen.generate_program(root);
     Value* result = gen.result();
     if (!result)
     {

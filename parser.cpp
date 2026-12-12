@@ -785,6 +785,9 @@ unique_ptr<block_body> parser::parse_block_body()
                 return nullptr;
             }
 
+            list<unique_ptr<param_list>> fn_return_qualifiers;
+            bool has_matrix_return_qualifier = false;
+
             auto p_list = parse_param_list();
             if (!p_list)
             {
@@ -797,11 +800,14 @@ unique_ptr<block_body> parser::parse_block_body()
                 return nullptr;
             }
 
+            // TODO: finish parsing for return type qualifiers.
             statements.push_back(make_unique<function_statement>(
                 *fn_start,
                 fn_name->text(),
                 std::move(p_list),
-                std::move(body)));
+                std::move(body),
+                std::move(fn_return_qualifiers),
+                has_matrix_return_qualifier));
         }
         else
         {
@@ -839,6 +845,7 @@ unique_ptr<block_body> parser::parse_block_body()
                 var_name,
                 std::move(value_expr));
             statements.push_back(std::move(assign_st));
+            expr.reset();
 
             if (!expect(';'))
             {

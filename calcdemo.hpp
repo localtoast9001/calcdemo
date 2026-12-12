@@ -48,20 +48,114 @@
 namespace calc
 {
     /**
+     * State passed around for code generation.
+     */
+    class code_generator_context
+    {
+    public:
+        code_generator_context(
+            logger log,
+            module_builder& mb,
+            library& lib,
+            llvm::LLVMContext& context,
+            llvm::Module& module,
+            llvm::IRBuilder<>& builder,
+            llvm::BasicBlock* fail_block = nullptr)
+        :
+            _log(log),
+            _mb(mb),
+            _lib(lib),
+            _context(context),
+            _module(module),
+            _builder(builder),
+            _fail_block(fail_block)
+        {            
+        }
+
+        ~code_generator_context() = default;
+
+        calc::logger& log()
+        {
+            return _log;
+        }
+
+        library& lib()
+        {
+            return _lib;
+        }
+
+        calc::module_builder& mb()
+        {
+            return _mb;
+        }
+
+        llvm::LLVMContext& context()
+        {
+            return _context;
+        }
+
+        llvm::Module& mod()
+        {
+            return _module;
+        }
+
+        llvm::IRBuilder<>& builder()
+        {
+            return _builder;
+        }
+
+        llvm::BasicBlock* fail_block()
+        {
+            return _fail_block;
+        }
+
+        llvm::Type* convert(value_type source);
+        llvm::FunctionType* convert(const function_type& source);
+        llvm::StructType* create_matrix_type();
+
+        void add_named_value(const std::string& name, llvm::Value* v)
+        {
+            _named_values[name] = v;
+        }
+
+        llvm::Value* find_named_value(const std::string& name)
+        {
+            auto it = _named_values.find(name);
+            if (it != _named_values.end())
+            {
+                return it->second;
+            }
+
+            return nullptr;
+        }
+
+    private:
+        calc::logger _log;
+        calc::library& _lib;
+        calc::module_builder& _mb;
+        llvm::LLVMContext& _context;
+        llvm::Module& _module;
+        llvm::IRBuilder<>& _builder;
+        llvm::BasicBlock* _fail_block;
+        std::map<std::string, llvm::Value*> _named_values;
+    };
+
+    /**
      * Uses LLVM to generate code from expressions.
      */
     class code_generator : public expression_visitor
     {
     public:
         code_generator(
-            logger log,
-            library& lib,
-            llvm::LLVMContext& context,
-            llvm::Module& module,
-            llvm::IRBuilder<>& builder,
-            llvm::BasicBlock* fail_block);
+            code_generator_context& ctx)
+        : _ctx(ctx), _result(nullptr)
+        {
+        }
+
         code_generator(code_generator& parent);
         virtual ~code_generator() = default;
+
+        void generate_program(block_body& program);
 
         virtual void visit_or(or_expression& expr) override;
         virtual void visit_and(and_expression& expr) override;
@@ -84,14 +178,30 @@ namespace calc
 
         inline llvm::Value* result() { return _result; }
 
-        void declare_externs();
 
     protected:
-        llvm::Value* visit_child(expression& expr);
+        class statement_generator : public statement_visitor
+        {
+        public:
+            statement_generator(code_generator_context& ctx)
+            : _ctx(ctx)
+            {
+            }
 
-        llvm::Type* convert(value_type source);
-        llvm::FunctionType* convert(const function_type& source);
-        llvm::StructType* create_matrix_type();
+            virtual void visit_assign(assign_statement& s) override;
+            virtual void visit_function(function_statement& s) override;
+
+        private:
+            code_generator_context& _ctx;
+        };
+
+        void visit_block_body(block_body& body);
+
+        void declare_externs();
+        void declare_module();
+
+
+        llvm::Value* visit_child(expression& expr);
 
         void declare_error_helpers();
         void declare_matrix_helpers();
@@ -116,13 +226,8 @@ namespace calc
         void generate_div_matrix_scalar(llvm::Value* left, llvm::Value* right);
 
     private:
-        logger _log;
-        library& _lib;
-        llvm::LLVMContext& _context;
-        llvm::Module& _module;
-        llvm::IRBuilder<>& _builder;
+        code_generator_context& _ctx;
         llvm::Value* _result;
-        llvm::BasicBlock* _fail_block;
     };
 
     /**

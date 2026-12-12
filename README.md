@@ -324,7 +324,7 @@ The exponent starts with `e` or `E` then an optional sign `-` or `+`, then one o
 *param_type_qualifier* ::= [ `[` `]` ] [ `(` _e_ | *param_list* `)` ]*  
 *block_body* ::= [ *assignment_statement* | *function_statement* ]* *expression*  
 *assignment_statement* ::= _identifier_ `=` *expression* ( `;` )*
-*function_statement* ::= `function` _identifier  `(` _e_ | *param_list* `)` *block_expression*  
+*function_statement* ::= `function` _identifier_  [ `[` `]` ] [ `(` _e_ | *param_list* `)` ]*  `(` _e_ | *param_list* `)` *block_expression*  
 *or_expression* ::= [ *or_expression* ( `||` ) ] *and_expression*  
 *and_expression* ::= [ *and_expression* ( `&&` ) ] *cmp_expression*  
 *cmp_expression* ::= [ *cmp_expression* ( `<` | `>` | `<=` | `>=` | `<>` | `==` ) ] *add_expression*  

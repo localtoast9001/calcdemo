@@ -144,21 +144,30 @@ void syntax_analyzer::visit_unary(unary_expression& expr)
 
 void syntax_analyzer::visit_call(call_expression& expr)
 {
-    auto fn_info = _lib.find(expr.function_name());
-    if (!fn_info)
+    const scope* owning_scope = nullptr;
+    auto sym = _scope.find(expr.function_name(), owning_scope);
+    if (!sym)
     {
         _log(expr.start().location(), "error: function '" + expr.function_name() + "' not found.");
         _has_errors = true;
         return;
     }
 
+    if (sym->data_type().primitive() != VALUE_TYPE_DELEGATE)
+    {
+        _log(expr.start().location(), "error: '" + expr.function_name() + "' is not a function.");
+        _has_errors = true;
+        return;
+    }
+
     auto expr_args = expr.args();
 
-    if (expr_args.size() != fn_info->signature().arg_types().size())
+    auto& fn_type = sym->data_type().fn_type();
+    if (expr_args.size() != fn_type.arg_types().size())
     {
         _log(
             expr.start().location(),
-            "error: function should have " + to_string(fn_info->signature().arg_types().size()) + " args, not " + to_string(expr_args.size()) + ".");
+            "error: function should have " + to_string(fn_type.arg_types().size()) + " args, not " + to_string(expr_args.size()) + ".");
         _has_errors = true;
         return;
     }
@@ -166,7 +175,7 @@ void syntax_analyzer::visit_call(call_expression& expr)
     int i = 0;
     for (auto arg_expr : expr_args)
     {
-        auto expected_arg_type = fn_info->signature().arg_types().at(i);
+        auto expected_arg_type = fn_type.arg_types().at(i);
         visit(*arg_expr);
         if (_has_errors)
         {
@@ -183,7 +192,8 @@ void syntax_analyzer::visit_call(call_expression& expr)
         i++;
     }
 
-    expr.result_type(fn_info->signature().return_type());
+    expr.result_type(fn_type.return_type());
+    expr.sym_ref(*sym);
 }
 
 void syntax_analyzer::visit_literal(literal_expression& expr)
@@ -287,15 +297,17 @@ void syntax_analyzer::visit_matrix(matrix_expression& expr)
 
 void syntax_analyzer::visit_var(var_expression& expr)
 {
-    double value = 0;
-    if (!_lib.find(expr.identifier(), value))
+    const scope* owning_scope = nullptr;
+    auto sym = _scope.find(expr.identifier(), owning_scope);
+    if (!sym)
     {
-        _log(expr.start().location(), "error: constant '" + expr.identifier() + "' not defined.");
+        _log(expr.start().location(), "error: identifier '" + expr.identifier() + "' not defined.");
         _has_errors = true;
         return;
     }
 
-    expr.result_type(value_type_primitive::VALUE_TYPE_SCALAR);
+    expr.sym_ref(*sym);
+    expr.result_type(sym->data_type());
 }
 
 void syntax_analyzer::visit_pow(pow_expression& expr)
@@ -419,9 +431,113 @@ void syntax_analyzer::visit_function(function_expression& expr)
 
 void syntax_analyzer::visit_block(block_expression& expr)
 {
-    statement_analyzer sta(_log, _lib);
     auto& body = expr.body();
-    for (auto st : body.statements())
+    visit_block_body(body);
+    expr.result_type(body.final()->result_type());
+}
+
+void syntax_analyzer::statement_analyzer::visit_assign(assign_statement& s)
+{
+    syntax_analyzer value_sa(_log, _scope);
+    value_sa.visit(*s.value());
+    if (value_sa.has_errors())
+    {
+        _has_errors = true;
+        return;
+    }
+
+    auto var_type = s.value()->result_type();
+
+    symbol_info sym(
+        _scope.name_qualifier() + s.var_name(), 
+        _scope.function() ? SYMBOL_TYPE_LOCAL : SYMBOL_TYPE_GLOBAL, 
+        var_type);
+    if (!_scope.define(s.var_name(), sym))
+    {
+        _log(s.start().location(), "Variable '" + s.var_name() + "' already defined.");
+        _has_errors = true;
+    }
+
+    if (_scope.function())
+    {
+        _scope.function()->add_local(sym);
+    }
+    else
+    {
+        _scope.module().add_global(sym);
+    }
+
+    s.symbol(sym);
+}
+
+void syntax_analyzer::statement_analyzer::visit_function(function_statement& s)
+{
+    function_builder* fnb = _scope.module().create_function();
+    string full_name = s.name();
+    if (_scope.function())
+    {
+        full_name = _scope.function()->full_name() + "." + s.name();
+    }
+
+    fnb->full_name(full_name);
+    scope* fn_scope = _scope.start_child_scope(fnb);
+
+    value_type return_type = param_decl::to_value_type(
+        s.has_matrix_return_qualifier(),
+        s.function_return_qualifiers());
+
+    fnb->return_type(return_type);
+    vector<value_type> param_types;
+    auto& p_list = s.params();
+    for (auto p : p_list.params())
+    {
+        auto p_type = p->to_value_type();
+        param_types.push_back(p_type);
+        symbol_info param_sym(
+            p->name(), // no qualification.
+            SYMBOL_TYPE_PARAM,
+            p_type);
+        if (!fn_scope->define(
+            p->name(), 
+            param_sym))
+        {
+            _log(p->start().location(), "error: parameter '" + p->name() + "' already defined.");
+            _has_errors = true;
+            return;
+        }
+
+        fnb->add_param(param_sym);
+    }
+
+    // define the function.
+    // TODO: compute if the function can fail.
+    value_type fn_type(function_type(return_type, param_types));
+    symbol_info fn_sym(
+        s.name(),
+        _scope.parent() ? SYMBOL_TYPE_LOCAL : SYMBOL_TYPE_GLOBAL,
+        fn_type);
+    if (!_scope.define(s.name(), fn_sym))
+    {
+        _log(s.start().location(), "error: function '" + s.name() + "' already defined.");
+        _has_errors = true;
+        return;
+    }
+
+    syntax_analyzer body_analyzer(_log, *fn_scope);
+    body_analyzer.visit(*s.body());
+    if (body_analyzer.has_errors())
+    {
+        _has_errors = true;
+        return;
+    }
+
+    s.symbol(fnb);
+}
+
+void syntax_analyzer::visit_block_body(block_body& program)
+{
+    statement_analyzer sta(_log, _scope);
+    for (auto st : program.statements())
     {
         sta.visit(*st);
         if (sta.has_error())
@@ -431,22 +547,5 @@ void syntax_analyzer::visit_block(block_expression& expr)
         }
     }
 
-    visit(*body.final());
-    expr.result_type(body.final()->result_type());
+    visit(*program.final());
 }
-
-void syntax_analyzer::statement_analyzer::visit_assign(assign_statement& s)
-{
-    syntax_analyzer value_sa(_log, _lib);
-    value_sa.visit(*s.value());
-    if (value_sa.has_errors())
-    {
-        _has_errors = true;
-    }
-}
-
-void syntax_analyzer::statement_analyzer::visit_function(function_statement& s)
-{
-    
-}
-

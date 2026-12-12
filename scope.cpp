@@ -1,0 +1,58 @@
+/**
+ * Copyright (c) Jon Rowlett. All rights reserved.
+ * @file scope.cpp
+ * Implementation of the scope class.
+ */
+#include "calclang.hpp"
+
+using namespace std;
+using namespace calc;
+
+void scope::init(const library& lib)
+{
+    for (auto& p : lib.functions())
+    {
+        auto fn_info = p.second.get();
+        symbol_info info(p.first, SYMBOL_TYPE_EXTERN, fn_info->signature());
+        _symbols[p.first] = info;
+    }
+}
+
+const symbol_info* scope::find(const std::string& name, const scope*& owning_scope) const
+{
+    owning_scope = this;
+    while (owning_scope)
+    {
+        auto it = owning_scope->_symbols.find(name);
+        if (it != owning_scope->_symbols.end())
+        {
+            return &it->second;
+        }
+
+        owning_scope = owning_scope->_parent;
+    }
+
+    return nullptr;
+}
+
+bool scope::define(const std::string& name, const symbol_info& sym)
+{
+    if (_symbols.find(name) != _symbols.end())
+    {
+        return false;
+    }
+
+    _symbols[name] = sym;
+    return true;
+}
+
+scope* scope::start_child_scope(function_builder* fn)
+{
+    auto ptr = make_unique<scope>(*this);
+    auto result = ptr.get();
+    result->_current_function = fn ? fn : _current_function;
+    result->_name_qualifier = fn ? string() :
+        _name_qualifier + "$" + to_string(_child_scopes.size());
+    _child_scopes.push_back(std::move(ptr));
+    return result;
+}
