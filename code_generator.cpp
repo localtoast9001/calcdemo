@@ -782,6 +782,21 @@ void code_generator::declare_matrix_helpers()
         "MATRIX_set",
         &_ctx.mod());
 
+    // function to get values in the matrix.
+    auto get_fn_type = FunctionType::get(
+        double_type,
+        {
+            mat_ptr_type,
+            int_type,
+            int_type,
+        },
+        false);
+    Function::Create(
+        get_fn_type,
+        Function::ExternalLinkage,
+        "MATRIX_get",
+        &_ctx.mod());
+
     // function to free a matrix.
     auto free_fn_type = FunctionType::get(
         Type::getVoidTy(_ctx.context()),
