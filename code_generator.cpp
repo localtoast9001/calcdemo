@@ -1055,26 +1055,26 @@ void code_generator::declare_module()
             sym.name());
     }
 
-    for (auto& fn : _ctx.mb().functions())
+    for (auto fn : _ctx.mb().functions())
     {
         std::vector<value_type> p_types;
-        for (auto p : fn.params())
+        for (auto p : fn->params())
         {
             p_types.push_back(p.data_type());
         }
 
-        function_type fn_sig = function_type(fn.return_type(), p_types);
+        function_type fn_sig = function_type(fn->return_type(), p_types);
 
         FunctionType* fn_type = _ctx.convert(fn_sig);
         Function* func = Function::Create(
             fn_type, 
             GlobalValue::CommonLinkage,
-            fn.full_name(),
+            fn->full_name(),
             &mod); 
         int arg_index = 0;
         for (auto& arg : func->args())
         {
-            auto& p = fn.params()[arg_index];
+            auto& p = fn->params()[arg_index];
             arg.setName(p.name());
             arg_index++;
         }

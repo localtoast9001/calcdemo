@@ -1,0 +1,9 @@
+function lensq(x, y) {
+    x * x + y * y
+}
+
+function len(x, y) {
+    sqrt(lensq(x, y))
+}
+
+len(3, 4)

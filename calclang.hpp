@@ -522,20 +522,20 @@ namespace calc
             _global_vars.push_back(sym);
         }
 
-        const std::vector<function_builder>& functions() const
+        stdhelp::const_enumerable<function_builder, std::unique_ptr<function_builder>, std::vector<std::unique_ptr<function_builder>>> functions() const
         {
             return _functions;
         }
 
         function_builder* create_function()
         {
-            _functions.push_back(function_builder());
-            return &_functions.back();
+            _functions.push_back(std::make_unique<function_builder>());
+            return _functions.back().get();
         }
 
     private:
         std::vector<symbol_info> _global_vars;
-        std::vector<function_builder> _functions;
+        std::vector<std::unique_ptr<function_builder>> _functions;
     };
 
     /**
