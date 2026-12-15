@@ -497,6 +497,17 @@ namespace calc
             _local_vars.push_back(v);
         }
 
+        function_info to_info() const
+        {
+            std::vector<value_type> arg_types;
+            for (auto p : _parameters)
+            {
+                arg_types.push_back(p.data_type());
+            }
+
+            return function_info(_full_name, function_type(_return_type, arg_types), _full_name, _can_fail);
+        }
+
     private:
         std::string _full_name;
         std::vector<symbol_info> _parameters;
@@ -566,12 +577,12 @@ namespace calc
     {
     public:
         scope(module_builder& module)
-        : _module(module), _parent(nullptr), _current_function(nullptr)
+        : _module(module), _parent(nullptr), _current_function(nullptr), _lib(nullptr)
         {
         }
 
         scope(scope& parent)
-        : _module(parent._module), _parent(&parent), _current_function(nullptr)
+        : _module(parent._module), _parent(&parent), _current_function(nullptr), _lib(parent._lib)
         {
         }
 
@@ -603,6 +614,10 @@ namespace calc
             return _name_qualifier;
         }
 
+        const library* lib() const { return _lib; }
+
+        bool find_function(const symbol_info& sym, const function_builder*& fnb, const function_info*& finfo) const;
+
     private:
         scope* _parent;
         module_builder& _module;
@@ -610,6 +625,7 @@ namespace calc
         std::string _name_qualifier;
         std::list<std::unique_ptr<scope>> _child_scopes;
         std::map<std::string, symbol_info> _symbols;
+        const library* _lib;
     };
 
     /**
@@ -659,7 +675,7 @@ namespace calc
     };
 
     /**
-     * Abstract base class for expressions in the parse tree.
+     * @brief Abstract base class for expressions in the parse tree.
      */
     class expression : public parse_node
     {
@@ -669,14 +685,38 @@ namespace calc
         virtual expression_type type() const = 0;
         virtual void accept(expression_visitor& v) = 0;
 
-        inline value_type result_type() const
+        /**
+         * @brief Gets the type of the result of the expression. This is used by the code generator.
+         */
+        constexpr const value_type& result_type() const
         {
             return _result_type;
         }
 
-        inline void result_type(value_type v)
+        /**
+         * @brief Sets the type of the result of the expression. This is done by the syntax analyzer.
+         */
+        inline void result_type(const value_type& v)
         {
             _result_type = v;
+        }
+
+        /**
+         * @brief Gets whether the expression can fail and code is needed to jump out to an error handling block.
+         * This is used by the code generator.
+         */
+        constexpr bool can_fail() const
+        {
+            return _can_fail;
+        }
+
+        /**
+         * @brief Sets whether the expression can fail and code is needed to jump out to an error handling block.
+         * This is set by the syntax analyzer.
+         */
+        void can_fail(bool v)
+        {
+            _can_fail = v;
         }
 
     protected:
@@ -684,6 +724,7 @@ namespace calc
 
     private:
         value_type _result_type;
+        bool _can_fail;
     };
 
     /**
@@ -732,11 +773,32 @@ namespace calc
         virtual statement_type type() const = 0;
         virtual void accept(statement_visitor& v) = 0;
 
+        /**
+         * @brief Gets whether the statement evaluation can fail and the code needs to jump to an error handling block.
+         * This is used by the code generator.
+         */
+        constexpr bool can_fail() const
+        {
+            return _can_fail;
+        }
+
+        /**
+         * @brief Sets whether the statement can generate and error and the code needs to jump to an error handling block.
+         * This is set by the syntax analyzer.
+         */
+        void can_fail(bool v)
+        {
+            _can_fail = v;
+        }
+
     protected:
         statement(const token& start)
-        : parse_node(start)
+        : parse_node(start), _can_fail(false)
         {
         }
+
+    private:
+        bool _can_fail;
     };
 
     /**
@@ -895,9 +957,20 @@ namespace calc
             return _statements;
         }
 
+        constexpr bool can_fail() const
+        {
+            return _can_fail;
+        }
+
+        void can_fail(bool v)
+        {
+            _can_fail = v;
+        }
+
     private:
         std::list<std::unique_ptr<statement>> _statements;
         std::unique_ptr<expression> _final;
+        bool _can_fail;
     };
 
     /**
@@ -1381,12 +1454,17 @@ namespace calc
 
         const function_info* info() const
         {
-            return _info;
+            return _info.get();
         }
 
         void info(const function_info* info)
         {
-            _info = info;
+            if (!info)
+            {
+                _info.reset();
+            }
+
+            _info = std::make_unique<function_info>(*info);
         }
 
         const symbol_info& sym_ref() const
@@ -1402,7 +1480,7 @@ namespace calc
     private:
         std::string _function_name;
         std::list<std::unique_ptr<expression>> _args;
-        const function_info* _info;
+        std::unique_ptr<function_info> _info;
         symbol_info _sym_ref;
     };
 

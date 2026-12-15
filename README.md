@@ -192,8 +192,6 @@ Block expressions, enclosed in `{` `}` can further be used to organize the progr
 ## Functions
 Functions are declared using expressions starting with the `function` keyword followed by a parameter list, a comma-delimited list of identifiers for parameter names. Scalar parameters are unqualified names. Matrix parameters are followed by `[]`. Function parameters are qualified with a parameter list followed by an optional `[]` if that function is expected to return a matrix instead of a scalar value. Functions of functions can be specified as a series of parameter lists. Only when function types appear in a parameter list does the return type of the function need to be specified; otherwise, it is implied by the body of the expression and its arguments given.  
 
-Functions can also be defined using a function statement, similar to Javascript. This is the only way a function can reference itself to do recursion. The function body must be a block expression.  
-
 _Example_ - A function foo returning a scalar value with two scalar parameters:  
     `foo = function (x, y) x * x + y * y;`  
 _Example_ - A function foo returning a matrix with a matrix and scalar parameters:  
@@ -219,6 +217,8 @@ _Example_ - Referencing a variable outside the function:
 > = 2.54  
 > ```
 
+Functions can also be defined using a function statement, similar to Javascript. This is the only way a function can reference itself to do recursion. The function body must be a block expression.  
+
 _Example_ - Recursive function call:  
 > ```
 > funcion fib (n) {  
@@ -230,6 +230,31 @@ _Example_ - Recursive function call:
 >         fib(n - 2) + fib(n - 1)  
 > }
 > ```  
+
+Function statements must also be qualified to declare the return type following the function name before the parameter list. This is similar to how parameters are decorated.  
+
+_Example_ - A function returning a matrix:  
+> ```
+> function rot2d[] (t) {
+>     [
+>         cos(t), -sin(t), 0;
+>         sin(t), cos(t), 0;
+>         0, 0, 1
+>     ]
+> }
+> ```
+
+_Example_ - A function that returns a function:  
+> ```
+> function trig(x) (op) {
+>     if (op == 0)
+>         cos
+>     else if (op == 1)
+>         sin
+>     else
+>         tan
+> }
+> ```
 
 ## Lambdas
 Functions passed as parameters can be either declared or anonymous. Syntax is equivalent in the following examples:

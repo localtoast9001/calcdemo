@@ -10,6 +10,7 @@ using namespace calc;
 
 void scope::init(const library& lib)
 {
+    _lib = &lib;
     for (auto& p : lib.functions())
     {
         auto fn_info = p.second.get();
@@ -55,4 +56,44 @@ scope* scope::start_child_scope(function_builder* fn)
         _name_qualifier + "$" + to_string(_child_scopes.size());
     _child_scopes.push_back(std::move(ptr));
     return result;
+}
+
+
+bool scope::find_function(
+    const symbol_info& sym, 
+    const function_builder*& fnb, 
+    const function_info*& finfo) const
+{
+    fnb = nullptr;
+    finfo = nullptr;
+    switch (sym.type())
+    {
+        case SYMBOL_TYPE_GLOBAL:
+        {
+            for (auto fn : _module.functions())
+            {
+                if (sym.name() == fn->full_name())
+                {
+                    fnb = fn;
+                    return true;
+                }
+            }
+        } break;
+        case SYMBOL_TYPE_EXTERN:
+        {
+            if (_lib)
+            {
+                auto it = _lib->functions().find(sym.name());
+                if (it != _lib->functions().end())
+                {
+                    finfo = it->second.get();
+                    return true;
+                }
+            }
+        } break;
+        default:
+            break;
+    }
+
+    return false;
 }

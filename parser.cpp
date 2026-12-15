@@ -788,9 +788,39 @@ unique_ptr<block_body> parser::parse_block_body()
             list<unique_ptr<param_list>> fn_return_qualifiers;
             bool has_matrix_return_qualifier = false;
 
-            auto p_list = parse_param_list();
+            tok = _reader.peek();
+            if (tok && tok->is_symbol('['))
+            {
+                _reader.read();
+                has_matrix_return_qualifier = true;
+                if (!expect(']'))
+                {
+                    return nullptr;
+                }
+
+                tok = _reader.peek();
+            }
+
+            unique_ptr<param_list> p_list;
+            while (tok && tok->is_symbol('('))
+            {
+                if (p_list)
+                {
+                    fn_return_qualifiers.push_back(std::move(p_list));
+                }
+
+                p_list = parse_param_list();
+                if (!p_list)
+                {
+                    return nullptr;
+                }
+
+                tok = _reader.peek();
+            }
+
             if (!p_list)
             {
+                log()(tok ? tok->location() : _reader.loc(), "'(' expected.");
                 return nullptr;
             }
 

@@ -61,14 +61,7 @@ int main(int argc, const char* argv[])
             continue;
         }
 
-        program.append(line);
-        program.append("\n");
-        char line_end = *line.rbegin();
-        if (line_end == ';' || line_end == '{' || line_end == '}')
-        {
-            continue;
-        }
-        else
+        if (line == "go")
         {
             stringstream ss;
             ss << program;
@@ -79,6 +72,11 @@ int main(int argc, const char* argv[])
             }
 
             program.clear();
+        }
+        else
+        {
+            program.append(line);
+            program.append("\n");
         }
     }
 

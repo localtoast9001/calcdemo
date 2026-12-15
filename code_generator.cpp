@@ -219,12 +219,11 @@ void code_generator::visit_call(call_expression& expr)
     }
 
     // generate error handling if the function can fail.
-#if 0
-    if (fn_info->can_fail())
+    auto fn_info = expr.info();
+    if (!fn_info || fn_info->can_fail())
     {
         break_on_fail();
     }
-#endif 
 }
 
 void code_generator::visit_literal(literal_expression& expr)
@@ -384,6 +383,19 @@ void code_generator::visit_var(var_expression& expr)
                 sym.name());
         } break;
         case SYMBOL_TYPE_LOCAL:
+        {
+            auto pv = _ctx.find_named_value(sym.name());
+            if (!pv)
+            {
+                _ctx.log()(expr.start().location(), "internal error.");
+                return;
+            }
+
+            v = _ctx.builder().CreateLoad(
+                _ctx.convert(sym.data_type()),
+                pv,
+                sym.name() + "load");
+        } break;
         case SYMBOL_TYPE_PARAM:
         {
             v = _ctx.find_named_value(sym.name());
@@ -1120,6 +1132,11 @@ void code_generator::statement_generator::visit_function(function_statement& s)
     auto sym = s.symbol();
     Function* func = _ctx.mod().getFunction(sym->full_name());
     BasicBlock* entry = BasicBlock::Create(_ctx.context(), "entry", func);
+
+    BasicBlock* fail_block = sym->can_fail() ?
+         BasicBlock::Create(_ctx.context(), "fail") :
+         nullptr;
+
     IRBuilder<> func_builder(_ctx.context());
     code_generator_context func_ctx(
         _ctx.log(),
@@ -1127,7 +1144,8 @@ void code_generator::statement_generator::visit_function(function_statement& s)
         _ctx.lib(),
         _ctx.context(),
         _ctx.mod(),
-        func_builder); // TODO: handle failures.
+        func_builder,
+        fail_block);
     func_builder.SetInsertPoint(entry);
     for (auto& arg : func->args())
     {
@@ -1143,5 +1161,26 @@ void code_generator::statement_generator::visit_function(function_statement& s)
     }
 
     func_builder.CreateRet(result);
+
+    if (fail_block)
+    {
+        func->insert(func->end(), fail_block);
+        func_builder.SetInsertPoint(fail_block);
+        Value* err_result = nullptr;
+        switch (sym->return_type().primitive())
+        {
+            case VALUE_TYPE_BOOL:
+                err_result = ConstantInt::getFalse(Type::getInt1Ty(_ctx.context()));
+                break;
+            case VALUE_TYPE_SCALAR:
+                err_result = ConstantFP::getZero(Type::getDoubleTy(_ctx.context()));
+                break;
+            default:
+                err_result = ConstantPointerNull::get(PointerType::get(_ctx.context(), 0));
+                break;
+        }
+
+        func_builder.CreateRet(err_result);
+    }
 }
 

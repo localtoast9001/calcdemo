@@ -39,6 +39,7 @@ void syntax_analyzer::visit_logical_operator(binary_expression& expr)
     }
 
     expr.result_type(value_type_primitive::VALUE_TYPE_BOOL);
+    expr.can_fail(left.can_fail() || right.can_fail());
 }
 
 void syntax_analyzer::visit_cmp(cmp_expression& expr)
@@ -60,6 +61,7 @@ void syntax_analyzer::visit_cmp(cmp_expression& expr)
     }
 
     expr.result_type(value_type_primitive::VALUE_TYPE_BOOL);
+    expr.can_fail(left.can_fail() || right.can_fail());
 }
 
 void syntax_analyzer::visit_add(add_expression& expr)
@@ -80,6 +82,8 @@ void syntax_analyzer::visit_add(add_expression& expr)
     {
         expr.result_type(value_type_primitive::VALUE_TYPE_SCALAR);
     }
+
+    expr.can_fail(expr.left()->can_fail() || expr.right()->can_fail());
 }
 
 void syntax_analyzer::visit_mul(mul_expression& expr)
@@ -108,6 +112,8 @@ void syntax_analyzer::visit_mul(mul_expression& expr)
                 {
                     expr.result_type(left_type);
                 }
+
+                expr.can_fail(true); // div by zero.
             } break;
         case mul_operator::MUL_OPERATOR_MUL:
             {
@@ -119,7 +125,15 @@ void syntax_analyzer::visit_mul(mul_expression& expr)
                 else
                 {
                     expr.result_type(value_type_primitive::VALUE_TYPE_MATRIX);
+                    if (left_type == value_type_primitive::VALUE_TYPE_MATRIX && right_type == value_type_primitive::VALUE_TYPE_MATRIX)
+                    {
+                        expr.can_fail(true);
+                        return;
+                    }
                 }
+
+                expr.can_fail(expr.left()->can_fail() || expr.right()->can_fail());
+
             } break;
     }
 }
@@ -140,6 +154,8 @@ void syntax_analyzer::visit_unary(unary_expression& expr)
             _has_errors = true;
         }
     }
+
+    expr.can_fail(expr.operand()->can_fail());
 }
 
 void syntax_analyzer::visit_call(call_expression& expr)
@@ -173,6 +189,7 @@ void syntax_analyzer::visit_call(call_expression& expr)
     }
 
     int i = 0;
+    bool args_can_fail = false;
     for (auto arg_expr : expr_args)
     {
         auto expected_arg_type = fn_type.arg_types().at(i);
@@ -180,6 +197,11 @@ void syntax_analyzer::visit_call(call_expression& expr)
         if (_has_errors)
         {
             break;
+        }
+
+        if (arg_expr->can_fail())
+        {
+            args_can_fail = true;
         }
 
         if (expected_arg_type != arg_expr->result_type())
@@ -194,6 +216,33 @@ void syntax_analyzer::visit_call(call_expression& expr)
 
     expr.result_type(fn_type.return_type());
     expr.sym_ref(*sym);
+    bool call_can_fail = true;
+    if (sym->type() == SYMBOL_TYPE_EXTERN || sym->type() == SYMBOL_TYPE_GLOBAL)
+    {
+        // Assume any delegate calls can fail. Only direct calls that cannot fail will be clear.
+        const function_builder* fnb = nullptr;
+        const function_info* finfo = nullptr;
+        if (!_scope.find_function(*sym, fnb, finfo))
+        {
+            _log(expr.start().location(), "internal error: function info cannot be found.");
+            _has_errors = true;
+            return;
+        }
+
+        if (finfo)
+        {
+            call_can_fail = finfo->can_fail();
+            expr.info(finfo);
+        }
+        else
+        {
+            call_can_fail = fnb->can_fail();
+            function_info info(fnb->to_info());
+            expr.info(&info);
+        }
+    }
+
+    expr.can_fail(args_can_fail || call_can_fail);
 }
 
 void syntax_analyzer::visit_literal(literal_expression& expr)
@@ -241,6 +290,7 @@ void syntax_analyzer::visit_index(index_expression& expr)
     }
 
     expr.result_type(indices.size() == 2 ? value_type_primitive::VALUE_TYPE_SCALAR : value_type_primitive::VALUE_TYPE_MATRIX);
+    expr.can_fail(true);
 }
 
 void syntax_analyzer::visit_matrix(matrix_expression& expr)
@@ -332,12 +382,14 @@ void syntax_analyzer::visit_pow(pow_expression& expr)
     }
 
     expr.result_type(value_type_primitive::VALUE_TYPE_SCALAR);
+    expr.can_fail(expr.base()->can_fail() || expr.exponent()->can_fail());
 }
 
 void syntax_analyzer::visit_inv(inv_expression& expr)
 {
     visit(*expr.operand());
     expr.result_type(expr.operand()->result_type());
+    expr.can_fail(true);
 }
 
 void syntax_analyzer::visit_transpose(transpose_expression& expr)
@@ -355,6 +407,7 @@ void syntax_analyzer::visit_transpose(transpose_expression& expr)
     }
 
     expr.result_type(value_type_primitive::VALUE_TYPE_MATRIX);
+    expr.can_fail(expr.operand()->can_fail());
 }
 
 void syntax_analyzer::visit_range(range_expression& expr)
@@ -381,6 +434,7 @@ void syntax_analyzer::visit_range(range_expression& expr)
     }
 
     expr.result_type(value_type_primitive::VALUE_TYPE_MATRIX);
+    expr.can_fail(expr.from()->can_fail() || expr.to()->can_fail());
 }
 
 void syntax_analyzer::visit_if(if_expression& expr)
@@ -422,6 +476,7 @@ void syntax_analyzer::visit_if(if_expression& expr)
     }
 
     expr.result_type(then.result_type());
+    expr.can_fail(cond.can_fail() || then.can_fail() || else_branch.can_fail());
 }
 
 void syntax_analyzer::visit_function(function_expression& expr)
@@ -434,6 +489,7 @@ void syntax_analyzer::visit_block(block_expression& expr)
     auto& body = expr.body();
     visit_block_body(body);
     expr.result_type(body.final()->result_type());
+    expr.can_fail(body.can_fail());
 }
 
 void syntax_analyzer::statement_analyzer::visit_assign(assign_statement& s)
@@ -468,6 +524,7 @@ void syntax_analyzer::statement_analyzer::visit_assign(assign_statement& s)
     }
 
     s.symbol(sym);
+    s.can_fail(s.value()->can_fail());
 }
 
 void syntax_analyzer::statement_analyzer::visit_function(function_statement& s)
@@ -510,7 +567,6 @@ void syntax_analyzer::statement_analyzer::visit_function(function_statement& s)
     }
 
     // define the function.
-    // TODO: compute if the function can fail.
     value_type fn_type(function_type(return_type, param_types));
     symbol_info fn_sym(
         s.name(),
@@ -531,7 +587,15 @@ void syntax_analyzer::statement_analyzer::visit_function(function_statement& s)
         return;
     }
 
-    s.symbol(fnb);
+    if (s.body()->result_type() != fnb->return_type())
+    {
+        _log(s.start().location(), "error: return type mismatch.");
+        _has_errors = true;
+        return;
+    }
+
+    fnb->can_fail(s.body()->can_fail()); // The function statement itself does not fail - only when the function is run.
+    s.symbol(fnb); 
 }
 
 void syntax_analyzer::visit_block_body(block_body& program)
@@ -545,7 +609,16 @@ void syntax_analyzer::visit_block_body(block_body& program)
             _has_errors = true;
             return;
         }
+
+        if (st->can_fail())
+        {
+            program.can_fail(true);
+        }
     }
 
     visit(*program.final());
+    if (program.final()->can_fail())
+    {
+        program.can_fail(true);
+    }
 }
