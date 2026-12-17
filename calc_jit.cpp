@@ -31,6 +31,8 @@ calc_jit::calc_jit(
     _main_jd.addGenerator(
         cantFail(DynamicLibrarySearchGenerator::GetForCurrentProcess(
             _dl.getGlobalPrefix())));
+    auto *listener = llvm::JITEventListener::createGDBRegistrationListener();
+    _object_layer.registerJITEventListener(*listener);   
     if (jtmb.getTargetTriple().isOSBinFormatCOFF())
     {
         _object_layer.setOverrideObjectFlagsWithResponsibilityFlags(true);

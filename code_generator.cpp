@@ -188,7 +188,7 @@ void code_generator::visit_call(call_expression& expr)
     Function* fn = _ctx.mod().getFunction(sym.name());
     if (!fn)
     {
-        _ctx.log()(expr.start().location(), "error: internal error. Function not mapped.");
+        _ctx.LOG_INTERNAL_ERROR(expr.start().location());
         return;
     }
 
@@ -243,7 +243,7 @@ void code_generator::visit_index(index_expression& expr)
     auto it = indices.begin();
     if (it == indices.end())
     {
-        _ctx.log()(expr.start().location(), "Internal error. There should be at least one index.");
+        _ctx.LOG_INTERNAL_ERROR(expr.start().location());
         return; // internal error. Should have been caught in syntax analysis.
     }
     
@@ -277,6 +277,7 @@ void code_generator::visit_index(index_expression& expr)
         Function* get_fn = _ctx.mod().getFunction("MATRIX_get");
         if (!get_fn)
         {
+            _ctx.LOG_INTERNAL_ERROR(expr.start().location());
             return; // internal error.
         }
 
@@ -295,6 +296,7 @@ void code_generator::visit_index(index_expression& expr)
         Function* row_fn = _ctx.mod().getFunction("MATRIX_row");
         if (!row_fn)
         {
+            _ctx.LOG_INTERNAL_ERROR(expr.start().location());
             return; // internal error.
         }
 
@@ -305,22 +307,39 @@ void code_generator::visit_index(index_expression& expr)
     break_on_fail();
 }
 
-void code_generator::visit_matrix(matrix_expression& expr)
+Value* code_generator::alloc_matrix(int32_t rows, int32_t cols)
 {
-    const auto& rows = const_cast<const matrix_expression&>(expr).rows();
-    Value* row_count = ConstantInt::get(_ctx.context(), APInt(32, rows.size()));
-    const auto& row0 = *rows.begin();
-    Value* col_count = ConstantInt::get(_ctx.context(), APInt(32, row0.size()));
+    Value* row_count = ConstantInt::get(_ctx.context(), APInt(32, rows));
+    Value* col_count = ConstantInt::get(_ctx.context(), APInt(32, cols));
     Function* alloc_fn = _ctx.mod().getFunction("MATRIX_alloc");
-    Function* set_fn = _ctx.mod().getFunction("MATRIX_set");
-
-    Value* new_mat = _ctx.builder().CreateCall(
+    return _ctx.builder().CreateCall(
         alloc_fn,
         {
             row_count,
             col_count
         },
         "newtmp");
+}
+
+void code_generator::set_matrix(llvm::Value* m, int32_t row_index, int32_t col_index, llvm::Value* v)
+{
+    Function* set_fn = _ctx.mod().getFunction("MATRIX_set");
+    _ctx.builder().CreateCall(
+        set_fn,
+        {
+            m,
+            ConstantInt::get(_ctx.context(), APInt(32, row_index)),
+            ConstantInt::get(_ctx.context(), APInt(32, col_index)),
+            v
+        });
+}
+
+void code_generator::visit_matrix(matrix_expression& expr)
+{
+    const auto& rows = const_cast<const matrix_expression&>(expr).rows();
+    const auto& row0 = *rows.begin();
+
+    Value* new_mat = alloc_matrix(rows.size(), row0.size());
 
     unsigned row_index = 0;
     for (const auto& r : rows)
@@ -334,14 +353,7 @@ void code_generator::visit_matrix(matrix_expression& expr)
                 return;
             }
 
-            _ctx.builder().CreateCall(
-                set_fn,
-                {
-                    new_mat,
-                    ConstantInt::get(_ctx.context(), APInt(32, row_index)),
-                    ConstantInt::get(_ctx.context(), APInt(32, col_index)),
-                    v
-                });
+            set_matrix(new_mat, row_index, col_index, v);
 
             col_index++;
         }
@@ -370,10 +382,10 @@ void code_generator::visit_var(var_expression& expr)
         } break;
         case SYMBOL_TYPE_GLOBAL:
         {
-            auto gv = _ctx.mod().getGlobalVariable(sym.name());
+            auto gv = _ctx.mod().getGlobalVariable(sym.name(), true);
             if (!gv)
             {
-                _ctx.log()(expr.start().location(), "internal error.");
+                _ctx.LOG_INTERNAL_ERROR(expr.start().location());
                 return;
             }
 
@@ -387,7 +399,7 @@ void code_generator::visit_var(var_expression& expr)
             auto pv = _ctx.find_named_value(sym.name());
             if (!pv)
             {
-                _ctx.log()(expr.start().location(), "internal error.");
+                _ctx.LOG_INTERNAL_ERROR(expr.start().location());
                 return;
             }
 
@@ -401,7 +413,7 @@ void code_generator::visit_var(var_expression& expr)
             v = _ctx.find_named_value(sym.name());
             if (!v)
             {
-                _ctx.log()(expr.start().location(), "internal error.");
+                _ctx.LOG_INTERNAL_ERROR(expr.start().location());
                 return;
             }
         } break;
@@ -421,6 +433,7 @@ void code_generator::visit_var(var_expression& expr)
         Function* mat_copy_fn = _ctx.mod().getFunction("MATRIX_copy");
         if (!mat_copy_fn)
         {
+            _ctx.LOG_INTERNAL_ERROR(expr.start().location());
             return; // internal error.
         }
 
@@ -631,7 +644,22 @@ void code_generator::visit_cmp(cmp_expression& expr)
 
 void code_generator::visit_range(range_expression& expr)
 {
+    auto mat_ptr = alloc_matrix(1, 2);
+    auto from_val = visit_child(*expr.from());
+    if (!from_val)
+    {
+        return;
+    }
 
+    auto to_val = visit_child(*expr.to());
+    if (!to_val)
+    {
+        return;
+    }
+
+    set_matrix(mat_ptr, 0, 0, from_val);
+    set_matrix(mat_ptr, 0, 1, to_val);
+    _result = mat_ptr;
 }
 
 void code_generator::visit_if(if_expression& expr)
@@ -687,7 +715,68 @@ void code_generator::visit_if(if_expression& expr)
 
 void code_generator::visit_function(function_expression& expr)
 {
+    function_builder* fnb = expr.fnb();
+    if (!generate_function(fnb, expr.body()))
+    {
+        return;
+    }
 
+    Function* fn = _ctx.mod().getFunction(fnb->full_name());
+    if (!fn)
+    {
+        // internal error.
+        _ctx.LOG_INTERNAL_ERROR(expr.start().location());
+        return;
+    }
+
+    // Create a destructor method.
+    FunctionType* dtor_type = FunctionType::get(
+        Type::getVoidTy(_ctx.context()),
+        {
+            PointerType::get(_ctx.context(), 0),
+        }, 
+        false);
+    Function* dtor = Function::Create(
+        dtor_type, 
+        GlobalValue::InternalLinkage, 
+        0, 
+        fnb->full_name() + "$dtor", 
+        &_ctx.mod());
+    dtor->args().begin()->setName("this$");
+    BasicBlock* entry = BasicBlock::Create(_ctx.context(), "entry", dtor);
+    IRBuilder<> dtor_builder = IRBuilder<>(_ctx.context());
+    dtor_builder.SetInsertPoint(entry);
+    dtor_builder.CreateRetVoid();
+
+    // Create the vtbl global.
+    auto vtbl_type = _ctx.get_delegate_vtbl_type();
+    auto vtbl_init = ConstantStruct::get(vtbl_type, { dtor, fn });
+    auto vtbl = new GlobalVariable(
+        _ctx.mod(),
+        vtbl_type, 
+        true, 
+        GlobalValue::InternalLinkage, 
+        vtbl_init, 
+        fnb->full_name() + "$vtbl");
+
+    // create the delegate object.
+    Function* alloc_fn = _ctx.mod().getFunction("DELEGATE_alloc");
+    if (!alloc_fn)
+    {
+        _ctx.LOG_INTERNAL_ERROR(expr.start().location());
+        return; // internal error.
+    }
+
+    Value* delegate_ptr = _ctx.builder().CreateCall(
+        alloc_fn, 
+        {
+            vtbl,
+            ConstantInt::get(_ctx.get_size_t_type(), 0), // TODO: supply fields.
+        },
+        "newdelegate");
+
+    // TODO: initialize capture.
+    _result = delegate_ptr;
 }
 
 void code_generator::visit_block(block_expression& expr)
@@ -726,6 +815,7 @@ void code_generator::declare_externs()
     auto matrix_type = _ctx.create_matrix_type();
     declare_error_helpers();
     declare_matrix_helpers();
+    declare_delegate_helpers();
     for (auto it = _ctx.lib().functions().begin(); it != _ctx.lib().functions().end(); it++)
     {
         // register based on the external symbol, not the name used by the expressions.
@@ -912,6 +1002,47 @@ void code_generator::declare_matrix_helpers()
         &_ctx.mod());
 }
 
+void code_generator::declare_delegate_helpers()
+{
+    auto pt = PointerType::get(_ctx.context(), 0);
+    auto size_t_type = _ctx.get_size_t_type();
+    auto void_type = Type::getVoidTy(_ctx.context());
+    FunctionType* alloc_fn_type = FunctionType::get(
+        pt,
+        {
+            pt,     
+            size_t_type,
+        },
+        false);
+    Function::Create(
+        alloc_fn_type,
+        GlobalValue::ExternalLinkage, 
+        "DELEGATE_alloc",
+        _ctx.mod());
+    FunctionType* free_fn_type = FunctionType::get(
+        void_type,
+        {
+            pt,
+        },
+        false);
+    Function::Create(
+        free_fn_type,
+        GlobalValue::ExternalLinkage,
+        "DELEGATE_free",
+        _ctx.mod());
+    FunctionType* copy_fn_type = FunctionType::get(
+        pt,
+        {
+            pt,
+        },
+        false);
+    Function::Create(
+        copy_fn_type,
+        GlobalValue::ExternalLinkage,
+        "DELEGATE_copy",
+        _ctx.mod());
+}
+
 void code_generator::generate_add_scalar_scalar(Value* left, Value* right)
 {
     _result = _ctx.builder().CreateFAdd(left, right, "addtmp");
@@ -1062,7 +1193,7 @@ void code_generator::declare_module()
             _ctx.mod(),
             gbl_var_type,
             false,
-            GlobalValue::CommonLinkage,
+            GlobalValue::InternalLinkage,
             init_val,
             sym.name());
     }
@@ -1077,18 +1208,28 @@ void code_generator::declare_module()
 
         function_type fn_sig = function_type(fn->return_type(), p_types);
 
-        FunctionType* fn_type = _ctx.convert(fn_sig);
+        FunctionType* fn_type = _ctx.convert(fn_sig, fn->delegate_invoke());
         Function* func = Function::Create(
             fn_type, 
-            GlobalValue::CommonLinkage,
+            GlobalValue::InternalLinkage,
             fn->full_name(),
             &mod); 
-        int arg_index = 0;
+        int src_index = 0;
+        int tgt_index = 0;
         for (auto& arg : func->args())
         {
-            auto& p = fn->params()[arg_index];
-            arg.setName(p.name());
-            arg_index++;
+            if (fn->delegate_invoke() && tgt_index == 0)
+            {
+                arg.setName("this$");
+            }
+            else
+            {
+                auto& p = fn->params()[src_index];
+                arg.setName(p.name());
+                src_index++;
+            }
+
+            tgt_index++;
         }
     }
 }
@@ -1109,7 +1250,7 @@ void code_generator::statement_generator::visit_assign(assign_statement& s)
     {
         case SYMBOL_TYPE_GLOBAL:
         {
-            GlobalVariable* gbl_var = _ctx.mod().getGlobalVariable(sym.name());
+            GlobalVariable* gbl_var = _ctx.mod().getGlobalVariable(sym.name(), true);
 
             _ctx.builder().CreateStore(value_result, gbl_var);
         } break;
@@ -1130,10 +1271,18 @@ void code_generator::statement_generator::visit_assign(assign_statement& s)
 void code_generator::statement_generator::visit_function(function_statement& s)
 {
     auto sym = s.symbol();
-    Function* func = _ctx.mod().getFunction(sym->full_name());
+    code_generator gen(_ctx);
+    gen.generate_function(sym, s.body());
+}
+
+bool code_generator::generate_function(
+    const function_builder* fnb, 
+    expression* body)
+{
+    Function* func = _ctx.mod().getFunction(fnb->full_name());
     BasicBlock* entry = BasicBlock::Create(_ctx.context(), "entry", func);
 
-    BasicBlock* fail_block = sym->can_fail() ?
+    BasicBlock* fail_block = fnb->can_fail() ?
          BasicBlock::Create(_ctx.context(), "fail") :
          nullptr;
 
@@ -1153,11 +1302,11 @@ void code_generator::statement_generator::visit_function(function_statement& s)
     }
 
     code_generator body_gen(func_ctx);
-    body_gen.visit(*s.body());
+    body_gen.visit(*body);
     auto result = body_gen.result();
     if (!result)
     {
-        return;
+        return false;
     }
 
     func_builder.CreateRet(result);
@@ -1167,7 +1316,7 @@ void code_generator::statement_generator::visit_function(function_statement& s)
         func->insert(func->end(), fail_block);
         func_builder.SetInsertPoint(fail_block);
         Value* err_result = nullptr;
-        switch (sym->return_type().primitive())
+        switch (fnb->return_type().primitive())
         {
             case VALUE_TYPE_BOOL:
                 err_result = ConstantInt::getFalse(Type::getInt1Ty(_ctx.context()));
@@ -1182,5 +1331,6 @@ void code_generator::statement_generator::visit_function(function_statement& s)
 
         func_builder.CreateRet(err_result);
     }
+    
+    return true;
 }
-

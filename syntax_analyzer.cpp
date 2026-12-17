@@ -481,7 +481,50 @@ void syntax_analyzer::visit_if(if_expression& expr)
 
 void syntax_analyzer::visit_function(function_expression& expr)
 {
+    function_builder* fnb = _scope.module().create_function();
+    fnb->full_name(string("$anon$") + to_string(_scope.module().functions().size()));
+    fnb->delegate_invoke(true);
+    expr.fnb(fnb);
 
+    scope* fn_scope = _scope.start_child_scope(fnb);
+
+    vector<value_type> param_types;
+    auto p_list = expr.params();
+    for (auto p : p_list->params())
+    {
+        auto p_type = p->to_value_type();
+        param_types.push_back(p_type);
+        symbol_info param_sym(
+            p->name(), // no qualification.
+            SYMBOL_TYPE_PARAM,
+            p_type);
+        if (!fn_scope->define(
+            p->name(), 
+            param_sym))
+        {
+            _log(p->start().location(), "error: parameter '" + p->name() + "' already defined.");
+            _has_errors = true;
+            return;
+        }
+
+        fnb->add_param(param_sym);
+    }
+
+    // define the function.
+
+    syntax_analyzer body_analyzer(_log, *fn_scope);
+    body_analyzer.visit(*expr.body());
+    if (body_analyzer.has_errors())
+    {
+        _has_errors = true;
+        return;
+    }
+
+    fnb->return_type(expr.body()->result_type());
+    fnb->can_fail(expr.body()->can_fail()); // The function expression itself does not fail - only when the function is run.
+
+    value_type fn_type(function_type(fnb->return_type(), param_types));
+    expr.result_type(fn_type);
 }
 
 void syntax_analyzer::visit_block(block_expression& expr)

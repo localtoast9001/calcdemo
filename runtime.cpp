@@ -783,3 +783,175 @@ MATRIX* MATRIX_mradd(MATRIX* m, double x, double r1, double r2)
     return result;
 }
 
+/**
+ * @brief allocates a new delegate.
+ * @param vtbl pointer to the state vtbl.
+ * @param field_count the number of captured fields.
+ * @return A delegate with a single ref count and default values for the fields.
+ */
+DELEGATE* DELEGATE_alloc(DELEGATE_VTBL* vtbl, size_t field_count)
+{
+    size_t fields_cb = sizeof(VARIANT) * field_count;
+    size_t cb = sizeof(DELEGATE) + fields_cb;
+    DELEGATE* result = (DELEGATE*)malloc(cb);
+    result->ref = 1;
+    result->vtbl = vtbl;
+    if (fields_cb > 0)
+    {
+        memset(result->fields, 0, fields_cb);
+    }
+
+    return result;
+}
+
+/**
+ * @brief Adds a reference to an existing delegate.
+ * @param d pointer to the delegate.
+ * @return The same delegate pointer with incremented ref count.
+ */
+DELEGATE* DELEGATE_copy(DELEGATE* d)
+{
+    if (!d)
+    {
+        return nullptr;
+    }
+
+    d->ref++;
+    return d;
+}
+
+/**
+ * @brief Releases a reference to an existing delegate. On the last reference, invokes the destructor and frees the memory associated with the delegate.
+ * @param d the delegate to release.
+ */
+void DELEGATE_free(DELEGATE* d)
+{
+    if (!d)
+    {
+        return;
+    }
+
+    if (--d->ref == 0)
+    {
+        d->vtbl->dtor(d);
+        free(d);
+    }
+}
+
+/**
+ * @brief Gets a reference to the storage for a field with the given index.
+ * @param d the delegate.
+ * @param index the index of the field.
+ * @return a pointer to the variant used for storage of the field.
+ * @note This is not called directly by generated code. 
+ */
+VARIANT* DELEGATE_ref(DELEGATE* d, size_t index)
+{
+    return d->fields + index;
+}
+
+/**
+ * @brief Gets a reference to the storage for a scalar field.
+ * @param d the delegate.
+ * @param index the index of the field.
+ * @return a pointer to the storage of the field.
+ */
+double* DELEGATE_ref_scalar(DELEGATE* d, size_t index)
+{
+    return &DELEGATE_ref(d, index)->s;
+}
+
+/**
+ * @brief Gets a reference to the storage for a matrix field.
+ * @param d the delegate.
+ * @param index the index of the field.
+ * @return a pointer to the storage for the matrix pointer.
+ */
+MATRIX** DELEGATE_ref_matrix(DELEGATE* d, size_t index)
+{
+    return &DELEGATE_ref(d, index)->m;
+}
+
+/**
+ * @brief Gets a reference to the storage for a delegate field.
+ * @param d the delegate.
+ * @param index the index of the field.
+ * @return a pointer to the storage for the delegate pointer.
+ */
+DELEGATE** DELEGATE_ref_delegate(DELEGATE* d, size_t index)
+{
+    return &DELEGATE_ref(d, index)->d;
+}
+
+int range_check(
+    MATRIX* range, 
+    /* OUT */ double* start,
+    /* OUT */ double* end,
+    /* OUT */ double* inc)
+{
+    if (!range || range->cols != 2 || range->rows != 1)
+    {
+        CALC_fail("Expected a 1x2 matrix for a range.");
+        return 0;
+    }
+
+    *start = MATRIX_get(range, 0, 0);
+    *end = MATRIX_get(range, 0, 1);
+    *inc = *end >= *start ? 1.0 : -1.0;
+    return 1;
+}
+
+/**
+ * @brief Sums values over a given range.
+ * @param range a 1x2 matrix specifying the bounds of the range.
+ * @param func a function(i) returning the value to add to the sum given the index in the range.
+ * @return the sum of the values.
+ * @note this function can fail if the range is invalid or the delegate call fails.
+ */
+double sum(MATRIX* range, DELEGATE* func)
+{
+    double result = 0.0;
+    double start = 0;
+    double end = 0;
+    double inc = 0;
+    if (!range_check(range, &start, &end, &inc))
+    {
+        return 0;
+    }
+
+    for (double i = start; inc < 0 ? i >= end : i <= end; i += inc)
+    {
+        double v = func->vtbl->invoke.s(func, i);
+        result += v;
+    }
+
+    return result;
+}
+
+/**
+ * @brief Computes the product of values returned by the given function over the given range.
+ * @param range a 1x2 matrix specifying the bounds of the range.
+ * @param func a function(i) returning the value to multiply to the product given the index in the range.
+ * @return the product of the values.
+ * @note this function can fail if the range is invalid or the delegate call fails.
+ */
+double product(MATRIX* range, DELEGATE* func)
+{
+    double result = 1.0;
+    double start = 0;
+    double end = 0;
+    double inc = 0;
+    if (!range_check(range, &start, &end, &inc))
+    {
+        return 0;
+    }
+
+    for (double i = start; inc < 0 ? i >= end : i <= end; i += inc)
+    {
+        double v = func->vtbl->invoke.s(func, i);
+        result *= v;
+    }
+
+    return result;    
+}
+

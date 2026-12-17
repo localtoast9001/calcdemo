@@ -8,6 +8,7 @@
 #include <iostream>
 #include <fstream>
 #include <sstream>
+#include "llvm/ExecutionEngine/Orc/Debugging/DebuggerSupport.h"
 
 using namespace calc;
 using namespace std;
@@ -106,6 +107,7 @@ bool run_parsed(block_body& root)
     unique_ptr<Module> module = make_unique<Module>("calc demo", *context);
     unique_ptr<IRBuilder<>> builder = make_unique<IRBuilder<>>(*context);
     unique_ptr<calc_jit> jit = ExitOnErr(calc_jit::create());
+
     module->setTargetTriple(jit->target_triple());
     module->setDataLayout(jit->data_layout());
 

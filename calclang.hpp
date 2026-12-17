@@ -441,10 +441,14 @@ namespace calc
         value_type _data_type;
     };
 
+    /**
+     * Keeps track of function information as it is built up from syntax analysis and later
+     * referenced by code generation.
+     */
     class function_builder
     {
     public:
-        function_builder() = default;
+        function_builder();
         ~function_builder() = default;
 
         const std::string& full_name() const
@@ -477,7 +481,7 @@ namespace calc
             _return_type = v;
         }
 
-        bool can_fail() const
+        constexpr bool can_fail() const
         {
             return _can_fail;
         }
@@ -485,6 +489,16 @@ namespace calc
         void can_fail(bool v)
         {
             _can_fail = v;
+        }
+
+        constexpr bool delegate_invoke() const
+        {
+            return _delegate_invoke;
+        }
+
+        void delegate_invoke(bool v)
+        {
+            _delegate_invoke = v;
         }
 
         const std::vector<symbol_info> local_vars() const
@@ -497,16 +511,7 @@ namespace calc
             _local_vars.push_back(v);
         }
 
-        function_info to_info() const
-        {
-            std::vector<value_type> arg_types;
-            for (auto p : _parameters)
-            {
-                arg_types.push_back(p.data_type());
-            }
-
-            return function_info(_full_name, function_type(_return_type, arg_types), _full_name, _can_fail);
-        }
+        function_info to_info() const;
 
     private:
         std::string _full_name;
@@ -515,6 +520,7 @@ namespace calc
         std::vector<symbol_info> _captures;
         value_type _return_type;
         bool _can_fail;
+        bool _delegate_invoke;
     };
 
     class module_builder
@@ -1156,7 +1162,7 @@ namespace calc
             const token& start,
             std::unique_ptr<param_list>&& params,
             std::unique_ptr<expression>&& body)
-        : expression(start), _params(std::move(params)), _body(std::move(body))
+        : expression(start), _params(std::move(params)), _body(std::move(body)), _fnb(nullptr)
         {
         }
 
@@ -1185,9 +1191,20 @@ namespace calc
             return _body.get();
         }
 
+        function_builder* fnb()
+        {
+            return _fnb;
+        }
+
+        void fnb(function_builder* v)
+        {
+            _fnb = v;
+        }
+
     private:
         std::unique_ptr<param_list> _params;
         std::unique_ptr<expression> _body;
+        function_builder* _fnb;
     };
 
     enum add_operator

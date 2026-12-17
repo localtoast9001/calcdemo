@@ -24,9 +24,14 @@ Type* code_generator_context::convert(value_type source)
     }
 }
 
-FunctionType* code_generator_context::convert(const function_type& source)
+FunctionType* code_generator_context::convert(const function_type& source, bool delegate_invoke)
 {
     vector<Type*> args;
+    if (delegate_invoke)
+    {
+        args.push_back(PointerType::get(context(), 0));
+    }
+
     for (auto source_arg : source.arg_types())
     {
         args.push_back(convert(source_arg));
@@ -48,3 +53,42 @@ StructType* code_generator_context::create_matrix_type()
     return matrix_type;
 }
 
+StructType* code_generator_context::get_delegate_vtbl_type()
+{
+    StructType* result = StructType::getTypeByName(context(), "DELEGATE_VTBL");
+    if (!result)
+    {
+        result = create_delegate_vtbl_type();
+    }
+
+    return result;
+}
+
+StructType* code_generator_context::create_delegate_vtbl_type()
+{
+    auto pt = PointerType::get(context(), 0);
+
+    auto result = StructType::create(context(), "DELEGATE_VTBL");
+    result->setBody(
+        {
+            pt,
+            pt
+        },
+        false);
+    return result;
+}
+
+Type* code_generator_context::get_size_t_type()
+{
+    auto& dl = mod().getDataLayout();
+    unsigned ptr_size = dl.getPointerSizeInBits();
+    return Type::getIntNTy(context(), ptr_size);
+}
+
+void code_generator_context::log_internal_error(
+    const calc::source_location& source_loc, 
+    const char* file,
+    unsigned line)
+{
+    _log(source_loc, "internal error. " + string(file) + ":" + to_string(line));
+}

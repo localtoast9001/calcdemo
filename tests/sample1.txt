@@ -52,4 +52,11 @@ one = function(r, c) zero(r, c) + 1
 
 lr = function(m[], f[](x, y)) augment(m, f(rows(m), cols(m)));
 
-function(x[], y()()[] ) : []
+function foo()(x, y) {
+    if (x != 0) {
+        slope = y / x;
+        function() { atan(slope) }
+    } else {
+        function() pi / 2
+    }
+}

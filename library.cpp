@@ -62,6 +62,13 @@ const fn_reg BinaryScalarFunctions[] =
     "logn",
 };
 
+// function xxx(range[], func(i)) ...
+const fn_reg ScalarOfRangeUnaryDelegateFunctions[] = 
+{
+    { "sum", true, },
+    { "product", true, },
+};
+
 const char* MatrixPrefix = "MATRIX_";
 const fn_reg UnaryMatrixOfMatrixFunctions[] = 
 {
@@ -239,5 +246,16 @@ void library::init()
     for (const auto& fr : MatrixOfMatrixScalarScalarScalarFunctions)
     {
         _functions[fr.name()] = fr.to_info(m_of_m_s_s_s_fn_type);
+    }
+
+    function_type s_of_m_fn_s_s(
+        value_type_primitive::VALUE_TYPE_SCALAR,
+        {
+            value_type_primitive::VALUE_TYPE_MATRIX,
+            unary_function_type,
+        });
+    for (const auto& fr : ScalarOfRangeUnaryDelegateFunctions)
+    {
+        _functions[fr.name()] = fr.to_info(s_of_m_fn_s_s);
     }
 }

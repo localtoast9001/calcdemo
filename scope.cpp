@@ -14,7 +14,7 @@ void scope::init(const library& lib)
     for (auto& p : lib.functions())
     {
         auto fn_info = p.second.get();
-        symbol_info info(p.first, SYMBOL_TYPE_EXTERN, fn_info->signature());
+        symbol_info info(fn_info->extern_symbol(), SYMBOL_TYPE_EXTERN, fn_info->signature());
         _symbols[p.first] = info;
     }
 }
@@ -83,11 +83,13 @@ bool scope::find_function(
         {
             if (_lib)
             {
-                auto it = _lib->functions().find(sym.name());
-                if (it != _lib->functions().end())
+                for (auto& pair : _lib->functions())
                 {
-                    finfo = it->second.get();
-                    return true;
+                    if (pair.second->extern_symbol() == sym.name())
+                    {
+                        finfo = pair.second.get();
+                        return true;
+                    }
                 }
             }
         } break;

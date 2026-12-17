@@ -110,8 +110,10 @@ namespace calc
         }
 
         llvm::Type* convert(value_type source);
-        llvm::FunctionType* convert(const function_type& source);
+        llvm::FunctionType* convert(const function_type& source, bool delegate_invoke = false);
         llvm::StructType* create_matrix_type();
+        llvm::StructType* get_delegate_vtbl_type();
+        llvm::Type* get_size_t_type();
 
         void add_named_value(const std::string& name, llvm::Value* v)
         {
@@ -129,6 +131,10 @@ namespace calc
             return nullptr;
         }
 
+        void log_internal_error(const calc::source_location& source_loc, const char* file, unsigned line);
+
+#define LOG_INTERNAL_ERROR(x) log_internal_error(x, __FILE__, __LINE__)
+
     private:
         calc::logger _log;
         calc::library& _lib;
@@ -138,6 +144,8 @@ namespace calc
         llvm::IRBuilder<>& _builder;
         llvm::BasicBlock* _fail_block;
         std::map<std::string, llvm::Value*> _named_values;
+
+        llvm::StructType* create_delegate_vtbl_type();
     };
 
     /**
@@ -197,16 +205,23 @@ namespace calc
 
         void visit_block_body(block_body& body);
 
+        bool generate_function(
+            const function_builder* fnb, 
+            expression* body);
+
+
         void declare_externs();
         void declare_module();
-
 
         llvm::Value* visit_child(expression& expr);
 
         void declare_error_helpers();
         void declare_matrix_helpers();
+        void declare_delegate_helpers();
 
+        llvm::Value* alloc_matrix(int32_t rows, int32_t cols);
         void free_matrix(llvm::Value* m);
+        void set_matrix(llvm::Value* m, int32_t row_index, int32_t col_index, llvm::Value* v);
         void break_on_fail();
 
         void generate_add_scalar_scalar(llvm::Value* left, llvm::Value* right);

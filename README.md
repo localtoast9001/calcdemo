@@ -294,15 +294,15 @@ Logic operators only support scalar values.
 ### If Expression
 The if expression is used to branch to true (then) and false (else) paths based on a condition. The true path is taken if the condition is a non-zero scalar; otherwise, the else path is evaluated.
 
-Example: A function for absolute value. 
-```
-abs = function(x) {
-    if (x < 0)
-        -x
-    else
-        x
-}
-```
+_Example:_ A function for absolute value.  
+> ```
+> abs = function(x) {
+>     if (x < 0)
+>         -x
+>     else
+>         x
+> }
+> ```
 
 ### Short-Cicuiting
 Boolean logic operators support short-circuiting which means only the minimum left terms are evaluated to satisfy the operator.  This allows the program to avoid evaluating terms that could lead to a runtime error, like indexing out of bounds or dividing by zero.  
@@ -310,10 +310,11 @@ Boolean logic operators support short-circuiting which means only the minimum le
 The expression `a || b` is equivalent to `if (a) 1.0 else b`.  
 Similarly `a && b` is equivalent to `if (a) b else 0.0`.  
 
-Example: Avoid dividing by zero - 
-```
-w != 0 && m[0, 0] / w != 0
-```
+_Example:_ Avoid dividing by zero -  
+> ```
+> w != 0 && m[0, 0] / w != 0
+> ```
+
 # Runtime
 The calculator runs on functions implemented in C and dynamically exported to the LLVM JIT code generated from the program. Some runtime functions are not exposed directly.  
 Functions returning scalar values use the LLVM's convention for returning double real values from functions and passing that type by copy as an argument value.  
@@ -323,7 +324,18 @@ The MATRIX_alloc function is used to allocate a matrix and MATRIX_free is used t
 
 Functions are either pure or have captures. The syntax analysis pass determines this. Pure functions use the equivalent C declaraion and ABI for calling them. This allows the calculator to use functions like sin and cos from the C library.  
 Functions with only captures at the outermost scope are modelled normally, because the captured variables are modelled as global variables.  
-If a function references a stack-based variable, i.e. a local variable in any of its parents' function scope, the code generator creates a structure with references to all the captures the function needs, then generates a function where the 1st argument is a reference to that structure. The variable representing the function is a DELEGATE structure which includes a pointer to the generated function followed by a pointer to the captures record.   
+If a function references a stack-based variable, i.e. a local variable in any of its parents' function scope, the code generator creates a structure with copies of all the captures the function needs, then generates a function where the 1st argument is a reference to that structure. The variable representing the function is a pointer to a DELEGATE structure which includes a pointer to a static vtbl used for memory management and containing a pointer to the function followed by the captures record. The reason the captures record contains copies is because the DELEGATE may be returned from the function in which case the original values would have gone out of scope. Because the captures record can include pointers to MATRIX and DELEGATE fields, it must have its own specific method to free these in the vtbl, aka a destructor. To avoid a specific method to copy a DELEGATE, instead it includes a ref count.  
+
+The fields in the captures record all have the same size. This conveniently works out on 64-bit systems where sizeof(double) == sizeof(void*). However, to avoid porting problems and to make room for complex numbers in the future, each entry is typed as a union of possible value types.  
+
+The runtime exposes the following helper functions for delegates:  
+*DELEGATE_alloc* - Allocates a new delegate and initializes the data to default values. It will have a ref count of 1 when returned.     
+*DELEGATE_free* - Releases a reference to the delegate. If it is the last reference, it calls the destructor before freeing the memory.  
+*DELEGATE_copy* - Adds a reference to a delegate and returns the same pointer.  
+*DELEGATE_ref_scalar* - Gets a reference to the storage for a scalar field value from the captures record given an ordinal. Generated code uses this to init, get, and free the field.   
+*DELEGATE_ref_matrix* - Gets a reference to the storage for a matrix pointer from the captures record given an ordinal. Generated code uses this to init, get, and free the field.  
+*DELEGATE_ref_delegate* - Gets a reference to the storage a delegate pointer from the captures record given an ordinal. Generated code uses this to init, get, and free the field.  
+
 
 Functions implemented in C and exposed to the calculator that take function pointers as arguments must model these as DELEGATE structs. Inside the implementation, check if the captures pointer is null and invoke the function normally; otherwise, include a void* for the 1st argument and pass the captures pointer.   
 
