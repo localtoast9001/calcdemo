@@ -114,6 +114,35 @@ namespace calc
         llvm::StructType* create_matrix_type();
         llvm::StructType* get_delegate_vtbl_type();
         llvm::Type* get_size_t_type();
+        llvm::Type* get_bool_type();
+        llvm::Type* get_double_type();
+        llvm::Type* get_int32_type();
+        llvm::Type* get_matrix_ptr_type();
+        llvm::Type* get_delegate_ptr_type();
+        llvm::Value* get_false();
+        llvm::Value* get_zero();
+        llvm::Value* get_nullptr();
+
+        llvm::Function* get_matrix_alloc();
+        llvm::Function* get_matrix_free();
+        llvm::Function* get_matrix_copy();
+        llvm::Function* get_matrix_get();
+        llvm::Function* get_matrix_set();
+        llvm::Function* get_matrix_neg();
+        llvm::Function* get_matrix_inv();
+        llvm::Function* get_matrix_transpose();
+        llvm::Function* get_matrix_add();
+        llvm::Function* get_matrix_sub();
+        llvm::Function* get_matrix_mul();
+        llvm::Function* get_matrix_adds();
+        llvm::Function* get_matrix_subs();
+        llvm::Function* get_matrix_ssub();
+        llvm::Function* get_matrix_muls();
+        llvm::Function* get_matrix_divs();
+
+        llvm::Function* get_delegate_alloc();
+        llvm::Function* get_delegate_free();
+        llvm::Function* get_delegate_copy();
 
         void add_named_value(const std::string& name, llvm::Value* v)
         {
@@ -136,6 +165,29 @@ namespace calc
 #define LOG_INTERNAL_ERROR(x) log_internal_error(x, __FILE__, __LINE__)
 
     private:
+        static const char DelegateVtblTypeName[];
+
+        static const char MatrixAllocFuncName[];
+        static const char MatrixFreeFuncName[];
+        static const char MatrixGetFuncName[];
+        static const char MatrixSetFuncName[];
+        static const char MatrixCopyFuncName[];
+        static const char MatrixNegFuncName[];
+        static const char MatrixInvFuncName[];
+        static const char MatrixTransposeFuncName[];
+        static const char MatrixAddFuncName[];
+        static const char MatrixSubFuncName[];
+        static const char MatrixMulFuncName[];
+        static const char MatrixAddSFuncName[];
+        static const char MatrixSubSFuncName[];
+        static const char MatrixSSubFuncName[];
+        static const char MatrixMulSFuncName[];
+        static const char MatrixDivSFuncName[];
+
+        static const char DelegateAllocFuncName[];
+        static const char DelegateFreeFuncName[];
+        static const char DelegateCopyFuncName[];
+
         calc::logger _log;
         calc::library& _lib;
         calc::module_builder& _mb;
@@ -146,6 +198,10 @@ namespace calc
         std::map<std::string, llvm::Value*> _named_values;
 
         llvm::StructType* create_delegate_vtbl_type();
+        llvm::Function* get_matrix_unary_function(const char* name);
+        llvm::Function* get_matrix_binary_function(const char* name);
+        llvm::Function* get_matrix_of_matrix_scalar_function(const char* name);
+        llvm::Function* get_matrix_of_scalar_matrix_function(const char* name);
     };
 
     /**
@@ -216,12 +272,13 @@ namespace calc
         llvm::Value* visit_child(expression& expr);
 
         void declare_error_helpers();
-        void declare_matrix_helpers();
-        void declare_delegate_helpers();
 
         llvm::Value* alloc_matrix(int32_t rows, int32_t cols);
         void free_matrix(llvm::Value* m);
         void set_matrix(llvm::Value* m, int32_t row_index, int32_t col_index, llvm::Value* v);
+        llvm::Value* copy_matrix(llvm::Value* m);
+        void free_delegate(llvm::Value* d);
+        llvm::Value* copy_delegate(llvm::Value* d);
         void break_on_fail();
 
         void generate_add_scalar_scalar(llvm::Value* left, llvm::Value* right);

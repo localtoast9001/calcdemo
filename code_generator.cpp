@@ -154,7 +154,7 @@ void code_generator::visit_unary(unary_expression& expr)
             {
                 if (expr.operand()->result_type() == value_type_primitive::VALUE_TYPE_MATRIX)
                 {
-                    Function* neg_fn = _ctx.mod().getFunction("MATRIX_neg");
+                    Function* neg_fn = _ctx.get_matrix_neg();
                     _result = _ctx.builder().CreateCall(neg_fn, { operand_val }, "negtmp");
                     free_matrix(operand_val);
                 }
@@ -169,7 +169,7 @@ void code_generator::visit_unary(unary_expression& expr)
                 {
                     Value* cmp_ne = _ctx.builder().CreateFCmpONE(
                         operand_val,
-                        ConstantFP::getZero(Type::getDoubleTy(_ctx.context())),
+                        _ctx.get_zero(),
                         "cmpnetemp");
                     operand_val = cmp_ne;
                 }
@@ -274,7 +274,7 @@ void code_generator::visit_index(index_expression& expr)
             int_type,
             "coltmp");
 
-        Function* get_fn = _ctx.mod().getFunction("MATRIX_get");
+        Function* get_fn = _ctx.get_matrix_get();
         if (!get_fn)
         {
             _ctx.LOG_INTERNAL_ERROR(expr.start().location());
@@ -311,7 +311,7 @@ Value* code_generator::alloc_matrix(int32_t rows, int32_t cols)
 {
     Value* row_count = ConstantInt::get(_ctx.context(), APInt(32, rows));
     Value* col_count = ConstantInt::get(_ctx.context(), APInt(32, cols));
-    Function* alloc_fn = _ctx.mod().getFunction("MATRIX_alloc");
+    Function* alloc_fn = _ctx.get_matrix_alloc();
     return _ctx.builder().CreateCall(
         alloc_fn,
         {
@@ -323,7 +323,7 @@ Value* code_generator::alloc_matrix(int32_t rows, int32_t cols)
 
 void code_generator::set_matrix(llvm::Value* m, int32_t row_index, int32_t col_index, llvm::Value* v)
 {
-    Function* set_fn = _ctx.mod().getFunction("MATRIX_set");
+    Function* set_fn = _ctx.get_matrix_set();
     _ctx.builder().CreateCall(
         set_fn,
         {
@@ -430,17 +430,7 @@ void code_generator::visit_var(var_expression& expr)
     if (sym.data_type().primitive() == VALUE_TYPE_MATRIX)
     {
         // copy the matrix. Whatever uses it will free the copy.
-        Function* mat_copy_fn = _ctx.mod().getFunction("MATRIX_copy");
-        if (!mat_copy_fn)
-        {
-            _ctx.LOG_INTERNAL_ERROR(expr.start().location());
-            return; // internal error.
-        }
-
-        _result = _ctx.builder().CreateCall(
-            mat_copy_fn,
-            { v },
-            "matcopy");
+        _result = copy_matrix(v);
     }
     else
     {
@@ -471,7 +461,7 @@ void code_generator::visit_inv(inv_expression& expr)
 {
     if (expr.operand()->result_type() == value_type_primitive::VALUE_TYPE_MATRIX)
     {
-        Function* inv_fn = _ctx.mod().getFunction("MATRIX_inv");
+        Function* inv_fn = _ctx.get_matrix_inv();
         auto op_val = visit_child(*expr.operand());
         if (!op_val)
         {
@@ -503,7 +493,7 @@ void code_generator::visit_transpose(transpose_expression& expr)
         return;
     }
 
-    Function* transpose_fn = _ctx.mod().getFunction("MATRIX_transpose");
+    Function* transpose_fn = _ctx.get_matrix_transpose();
     _result = _ctx.builder().CreateCall(transpose_fn, { op_val }, "transtmp");
     free_matrix(op_val);
 }
@@ -522,7 +512,7 @@ void code_generator::visit_or(or_expression& expr)
     {
         Value* cmp_ne = _ctx.builder().CreateFCmpONE(
             left_val,
-            ConstantFP::getZero(Type::getDoubleTy(_ctx.context())), 
+            _ctx.get_zero(), 
             "leftnezero");
         left_val = cmp_ne;
     }
@@ -544,14 +534,14 @@ void code_generator::visit_or(or_expression& expr)
     {
         Value* cmp_ne = _ctx.builder().CreateFCmpONE(
             right_val,
-            ConstantFP::getZero(Type::getDoubleTy(_ctx.context())),
+            _ctx.get_zero(),
             "rightnezero");
         right_val = cmp_ne;
     }
 
     _ctx.builder().CreateBr(or_end_block);
     _ctx.builder().SetInsertPoint(or_end_block);
-    PHINode* phi = _ctx.builder().CreatePHI(Type::getInt1Ty(_ctx.context()), 2, "or_end");
+    PHINode* phi = _ctx.builder().CreatePHI(_ctx.get_bool_type(), 2, "or_end");
     phi->addIncoming(left_val, or_start_block);
     phi->addIncoming(right_val, or_right_block);
     _result = phi;
@@ -571,7 +561,7 @@ void code_generator::visit_and(and_expression& expr)
     {
         Value* cmp_ne = _ctx.builder().CreateFCmpONE(
             left_val,
-            ConstantFP::getZero(Type::getDoubleTy(_ctx.context())), 
+            _ctx.get_zero(), 
             "leftnezero");
         left_val = cmp_ne;
     }
@@ -593,14 +583,14 @@ void code_generator::visit_and(and_expression& expr)
     {
         Value* cmp_ne = _ctx.builder().CreateFCmpONE(
             right_val,
-            ConstantFP::getZero(Type::getDoubleTy(_ctx.context())),
+            _ctx.get_zero(),
             "rightnezero");
         right_val = cmp_ne;
     }
 
     _ctx.builder().CreateBr(and_end_block);
     _ctx.builder().SetInsertPoint(and_end_block);
-    PHINode* phi = _ctx.builder().CreatePHI(Type::getInt1Ty(_ctx.context()), 2, "or_end");
+    PHINode* phi = _ctx.builder().CreatePHI(_ctx.get_bool_type(), 2, "or_end");
     phi->addIncoming(left_val, and_start_block);
     phi->addIncoming(right_val, and_right_block);
     _result = phi;
@@ -677,7 +667,7 @@ void code_generator::visit_if(if_expression& expr)
     {
         Value* ne_zero = _ctx.builder().CreateFCmpONE(
             cond_val, 
-            ConstantFP::get(_ctx.context(), APFloat(0.0)), 
+            _ctx.get_zero(), 
             "nezerotmp");
         cond_val = ne_zero;
     }
@@ -760,13 +750,7 @@ void code_generator::visit_function(function_expression& expr)
         fnb->full_name() + "$vtbl");
 
     // create the delegate object.
-    Function* alloc_fn = _ctx.mod().getFunction("DELEGATE_alloc");
-    if (!alloc_fn)
-    {
-        _ctx.LOG_INTERNAL_ERROR(expr.start().location());
-        return; // internal error.
-    }
-
+    Function* alloc_fn = _ctx.get_delegate_alloc();
     Value* delegate_ptr = _ctx.builder().CreateCall(
         alloc_fn, 
         {
@@ -786,7 +770,7 @@ void code_generator::visit_block(block_expression& expr)
 
 void code_generator::free_matrix(Value* m)
 {
-    Function* free_fn = _ctx.mod().getFunction("MATRIX_free");
+    Function* free_fn = _ctx.get_matrix_free();
     _ctx.builder().CreateCall(free_fn, { m });
 }
 
@@ -814,8 +798,6 @@ void code_generator::declare_externs()
 {
     auto matrix_type = _ctx.create_matrix_type();
     declare_error_helpers();
-    declare_matrix_helpers();
-    declare_delegate_helpers();
     for (auto it = _ctx.lib().functions().begin(); it != _ctx.lib().functions().end(); it++)
     {
         // register based on the external symbol, not the name used by the expressions.
@@ -849,200 +831,6 @@ void code_generator::declare_error_helpers()
         &_ctx.mod());
 }
 
-void code_generator::declare_matrix_helpers()
-{
-    // function to allocate matrix.
-    auto mat_ptr_type = _ctx.convert(value_type_primitive::VALUE_TYPE_MATRIX);
-    auto int_type = Type::getInt32Ty(_ctx.context());
-    auto double_type = Type::getDoubleTy(_ctx.context());
-    auto alloc_fn_type = FunctionType::get(
-        mat_ptr_type,
-        {
-            int_type,
-            int_type
-        },
-        false);
-    Function::Create(
-        alloc_fn_type,
-        Function::ExternalLinkage,
-        "MATRIX_alloc",
-        &_ctx.mod());
-
-    // function to set values in the matrix.
-    auto set_fn_type = FunctionType::get(
-        Type::getVoidTy(_ctx.context()),
-        {
-            mat_ptr_type,
-            int_type,
-            int_type,
-            double_type
-        },
-        false);
-    Function::Create(
-        set_fn_type,
-        Function::ExternalLinkage,
-        "MATRIX_set",
-        &_ctx.mod());
-
-    // function to get values in the matrix.
-    auto get_fn_type = FunctionType::get(
-        double_type,
-        {
-            mat_ptr_type,
-            int_type,
-            int_type,
-        },
-        false);
-    Function::Create(
-        get_fn_type,
-        Function::ExternalLinkage,
-        "MATRIX_get",
-        &_ctx.mod());
-
-    // function to free a matrix.
-    auto free_fn_type = FunctionType::get(
-        Type::getVoidTy(_ctx.context()),
-        {
-            mat_ptr_type
-        },
-        false);
-    Function::Create(
-        free_fn_type,
-        Function::ExternalLinkage,
-        "MATRIX_free",
-        &_ctx.mod());
-
-    // function to get the negative of a matrix.
-    auto neg_fn_type = FunctionType::get(
-        mat_ptr_type,
-        {
-            mat_ptr_type
-        },
-        false);
-    Function::Create(
-        neg_fn_type,
-        Function::ExternalLinkage,
-        "MATRIX_neg",
-        &_ctx.mod());
-
-    auto copy_fn_type = FunctionType::get(
-        mat_ptr_type,
-        {
-            mat_ptr_type,
-        },
-        false);
-    Function::Create(
-        copy_fn_type,
-        Function::ExternalLinkage,
-        "MATRIX_copy",
-        &_ctx.mod());
-    
-    auto bin_fn_type = FunctionType::get(
-        mat_ptr_type,
-        vector(2, mat_ptr_type),
-        false);
-
-    // functions for add, sub, mul of 2 matrices.
-    Function::Create(
-        bin_fn_type,
-        Function::ExternalLinkage,
-        "MATRIX_add",
-        &_ctx.mod());
-    Function::Create(
-        bin_fn_type,
-        Function::ExternalLinkage,
-        "MATRIX_sub",
-        &_ctx.mod());
-    Function::Create(
-        bin_fn_type,
-        Function::ExternalLinkage,
-        "MATRIX_mul",
-        &_ctx.mod());
-    
-    auto bin_m_s_type = FunctionType::get(
-        mat_ptr_type,
-        {
-            mat_ptr_type,
-            double_type,
-        },
-        false);
-    auto bin_s_m_type = FunctionType::get(
-        mat_ptr_type,
-        {
-            double_type,
-            mat_ptr_type,
-        },
-        false);
-    
-    // Functions for operators add, sub, mul, div, that work with a matrix and a scalar.
-    Function::Create(
-        bin_m_s_type,
-        Function::ExternalLinkage,
-        "MATRIX_adds",
-        &_ctx.mod());
-    Function::Create(
-        bin_m_s_type,
-        Function::ExternalLinkage,
-        "MATRIX_muls",
-        &_ctx.mod());
-    Function::Create(
-        bin_m_s_type,
-        Function::ExternalLinkage,
-        "MATRIX_subs",
-        &_ctx.mod());
-    Function::Create(
-        bin_m_s_type,
-        Function::ExternalLinkage,
-        "MATRIX_divs",
-        &_ctx.mod());
-    Function::Create(
-        bin_s_m_type,
-        Function::ExternalLinkage,
-        "MATRIX_ssub",
-        &_ctx.mod());
-}
-
-void code_generator::declare_delegate_helpers()
-{
-    auto pt = PointerType::get(_ctx.context(), 0);
-    auto size_t_type = _ctx.get_size_t_type();
-    auto void_type = Type::getVoidTy(_ctx.context());
-    FunctionType* alloc_fn_type = FunctionType::get(
-        pt,
-        {
-            pt,     
-            size_t_type,
-        },
-        false);
-    Function::Create(
-        alloc_fn_type,
-        GlobalValue::ExternalLinkage, 
-        "DELEGATE_alloc",
-        _ctx.mod());
-    FunctionType* free_fn_type = FunctionType::get(
-        void_type,
-        {
-            pt,
-        },
-        false);
-    Function::Create(
-        free_fn_type,
-        GlobalValue::ExternalLinkage,
-        "DELEGATE_free",
-        _ctx.mod());
-    FunctionType* copy_fn_type = FunctionType::get(
-        pt,
-        {
-            pt,
-        },
-        false);
-    Function::Create(
-        copy_fn_type,
-        GlobalValue::ExternalLinkage,
-        "DELEGATE_copy",
-        _ctx.mod());
-}
-
 void code_generator::generate_add_scalar_scalar(Value* left, Value* right)
 {
     _result = _ctx.builder().CreateFAdd(left, right, "addtmp");
@@ -1055,24 +843,14 @@ void code_generator::generate_add_scalar_matrix(Value* left, Value* right)
 
 void code_generator::generate_add_matrix_scalar(Value* left, Value* right)
 {
-    Function* add_fn = _ctx.mod().getFunction("MATRIX_adds");
-    if (!add_fn)
-    {
-        return; // internal error.
-    }
-
+    Function* add_fn = _ctx.get_matrix_adds();
     _result = _ctx.builder().CreateCall(add_fn, { left, right }, "addstmp");
     free_matrix(left);
 }
 
 void code_generator::generate_add_matrix_matrix(Value* left, Value* right)
 {
-    Function* add_fn = _ctx.mod().getFunction("MATRIX_add");
-    if (!add_fn)
-    {
-        return; // internal error.
-    }
-
+    Function* add_fn = _ctx.get_matrix_add();
     _result = _ctx.builder().CreateCall(add_fn, { left, right }, "addtmp");
     free_matrix(left);
     free_matrix(right);
@@ -1086,21 +864,21 @@ void code_generator::generate_sub_scalar_scalar(Value* left, Value* right)
 
 void code_generator::generate_sub_scalar_matrix(Value* left, Value* right)
 {
-    Function* sub_fn = _ctx.mod().getFunction("MATRIX_ssub");
+    Function* sub_fn = _ctx.get_matrix_ssub();
     _result = _ctx.builder().CreateCall(sub_fn, { left, right }, "subtmp");
     free_matrix(right);
 }
 
 void code_generator::generate_sub_matrix_scalar(Value* left, Value* right)
 {
-    Function* sub_fn = _ctx.mod().getFunction("MATRIX_subs");
+    Function* sub_fn = _ctx.get_matrix_subs();
     _result = _ctx.builder().CreateCall(sub_fn, { left, right }, "subtmp");
     free_matrix(left);
 }
 
 void code_generator::generate_sub_matrix_matrix(Value* left, Value* right)
 {
-    Function* sub_fn = _ctx.mod().getFunction("MATRIX_sub");
+    Function* sub_fn = _ctx.get_matrix_sub();
     _result = _ctx.builder().CreateCall(sub_fn, { left, right }, "subtmp");
     free_matrix(left);
     free_matrix(right);
@@ -1119,14 +897,14 @@ void code_generator::generate_mul_scalar_matrix(Value* left, Value* right)
 
 void code_generator::generate_mul_matrix_scalar(Value* left, Value* right)
 {
-    Function* mul_fn = _ctx.mod().getFunction("MATRIX_muls");
+    Function* mul_fn = _ctx.get_matrix_muls();
     _result = _ctx.builder().CreateCall(mul_fn, { left, right }, "multmp");
     free_matrix(left);
 }
 
 void code_generator::generate_mul_matrix_matrix(Value* left, Value* right)
 {
-    Function* mul_fn = _ctx.mod().getFunction("MATRIX_mul");
+    Function* mul_fn = _ctx.get_matrix_mul();
     _result = _ctx.builder().CreateCall(mul_fn, { left, right }, "multmp");
     free_matrix(left);
     free_matrix(right);
@@ -1140,7 +918,7 @@ void code_generator::generate_div_scalar_scalar(Value* left, Value* right)
 
 void code_generator::generate_div_matrix_scalar(Value* left, Value* right)
 {
-    Function* div_fn = _ctx.mod().getFunction("MATRIX_divs");
+    Function* div_fn = _ctx.get_matrix_divs();
     _result = _ctx.builder().CreateCall(div_fn, { left, right }, "divtmp");
     free_matrix(left);
     break_on_fail();
@@ -1234,6 +1012,37 @@ void code_generator::declare_module()
     }
 }
 
+llvm::Value* code_generator::copy_matrix(llvm::Value* m)
+{
+    // copy the matrix. Whatever uses it will free the copy.
+    Function* mat_copy_fn = _ctx.get_matrix_copy();
+    return _ctx.builder().CreateCall(
+        mat_copy_fn,
+        { m },
+        "matcopy");
+}
+
+void code_generator::free_delegate(llvm::Value* d)
+{
+    auto fn = _ctx.get_delegate_free();
+    _ctx.builder().CreateCall(
+        fn,
+        {
+            d,
+        },
+        "delfree");
+}
+
+llvm::Value* code_generator::copy_delegate(llvm::Value* d)
+{
+    auto fn = _ctx.get_delegate_copy();
+    return _ctx.builder().CreateCall(
+        fn,
+        {
+            d,
+        },
+        "delfree");
+}
 
 void code_generator::statement_generator::visit_assign(assign_statement& s)
 {
@@ -1319,13 +1128,13 @@ bool code_generator::generate_function(
         switch (fnb->return_type().primitive())
         {
             case VALUE_TYPE_BOOL:
-                err_result = ConstantInt::getFalse(Type::getInt1Ty(_ctx.context()));
+                err_result = _ctx.get_false();
                 break;
             case VALUE_TYPE_SCALAR:
-                err_result = ConstantFP::getZero(Type::getDoubleTy(_ctx.context()));
+                err_result = _ctx.get_zero();
                 break;
             default:
-                err_result = ConstantPointerNull::get(PointerType::get(_ctx.context(), 0));
+                err_result = _ctx.get_nullptr();
                 break;
         }
 

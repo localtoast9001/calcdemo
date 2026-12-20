@@ -400,26 +400,35 @@ _rad(x)_ - Converts _x_ degrees to radians.
 _deg(x)_ - Converts _x_ radians to degrees.  
 _pow(x, y)_ - Raises _x_ to the _y_ power.  
 _logn(x, y)_ - Computes the log of _y_ using base _x_.  
-_det(m)_ - Computes the determinant of matrix _m_.  
-_rows(m)_ - Gets the number of rows in matrix _m_.  
-_cols(m)_ - Gets the number of columns in matrix _m_.  
+_det(m[])_ - Computes the determinant of matrix _m_.  
+_rows(m[])_ - Gets the number of rows in matrix _m_.  
+_cols(m[])_ - Gets the number of columns in matrix _m_.  
+_sum(r[], f(i))_ - Computes the sum of the values returned by _f(i)_ for each integer in range _r_.  
+_product(r[], f(i))_ - Computes the product of the values returned by _f(i)_ for each integer in range _r_.  
+_reduce(m[], f(a,b), def)_ - Computes a scalar reduction of all elements in matrix _m_ by calling _f(a,b)_ with the accumulated value _a_ and the element _b_, starting with default value _def_.  
+_any(m[], f(x))_ - Returns a non-zero value if any element in matrix _m_ causes function _f_ to return a non-zero value with the element as input.  
 
 ## Functions Returning a Matrix
-_inv(m)_ - Computes the inverse of matrix _m_.  
-_transpose(m)_ - Transposes the matrix _m_.  
-_id(x)_ - Creates an identity matrix of _x_ by _x_ dimensions.  
-_row(m, x)_ - Gets the row _x_, numbered starting at 0, of matrix _m_.  
-_col(m, x)_ - Gets the column _x_, numbered starting at 0, of matrix _m_.  
-_zero(r, c)_ - Creates a matrix with zeros for all values with _r_ rows and _c_ columns.  
-_augment(m1, m2)_ - Augments two matrices horizontally.  
-_vaugment(m1, m2)_ - Augments two matrices vertically.  
-_ref(m)_ - Computes row echelon form of matrix _m_ using partial pivoting; pivots are not normalized.  
-_rref(m)_ - Computes reduced row echelon form of matrix _m_.  
-_rswap(m, r1, r2)_ - Swaps row _r1_, numbered starting at 0, with row _r2_ in matrix _m_.  
-_multr(m, r, x)_ - Multiply row _r_, numbered starting at 0, of matrix _m_ with a scalar _x_.  
-_mradd(m, x, r1, r2)_ - Multiply row _r1_, numbered starting at 0, of matrix _m_ by scalar _x_ and add to row _r2_.  
-_rslice(m, r1, r2)_ - Select rows _r1_ through _r2_, numbered starting at 0, from matrix _m_.  
-_cslice(m, c1, c2)_ - Select columns _c1_ through _c2_, numbered starting at 0, from matrix _m_.  
+_inv[](m[])_ - Computes the inverse of matrix _m_.  
+_transpose[](m[])_ - Transposes the matrix _m_.  
+_id[](x)_ - Creates an identity matrix of _x_ by _x_ dimensions.  
+_row[](m[], x)_ - Gets the row _x_, numbered starting at 0, of matrix _m_.  
+_col[](m[], x)_ - Gets the column _x_, numbered starting at 0, of matrix _m_.  
+_zero[](r, c)_ - Creates a matrix with zeros for all values with _r_ rows and _c_ columns.  
+_augment[](m1[], m2[])_ - Augments two matrices horizontally.  
+_vaugment[](m1[], m2[])_ - Augments two matrices vertically.  
+_ref[](m[])_ - Computes row echelon form of matrix _m_ using partial pivoting; pivots are not normalized.  
+_rref[](m[])_ - Computes reduced row echelon form of matrix _m_.  
+_rswap[](m[], r1, r2)_ - Swaps row _r1_, numbered starting at 0, with row _r2_ in matrix _m_.  
+_multr[](m[], r, x)_ - Multiply row _r_, numbered starting at 0, of matrix _m_ with a scalar _x_.  
+_mradd[](m[], x, r1, r2)_ - Multiply row _r1_, numbered starting at 0, of matrix _m_ by scalar _x_ and add to row _r2_.  
+_rslice[](m[], r1, r2)_ - Select rows _r1_ through _r2_, numbered starting at 0, from matrix _m_.  
+_cslice[](m[], c1, c2)_ - Select columns _c1_ through _c2_, numbered starting at 0, from matrix _m_.  
+_rreduce[](m[], f[](a[],b[]), def[])_ - Reduce each row of matrix _m_ by calling _f_ with the accumulated row _a_ and the row _b_, starting with the default row _def_.  
+_creduce[](m[], f[](a[],b[]), def[])_ - Reduce each column of matrix _m_ by calling _f_ with the accumlated column _a_ and the column _b_, starting with the default column _def_.  
+_filter[](m[], f(x))_ - Filter elements of single row matrix _m_, including only elements where _f_ returns a value greater than zero for that element.  NOTE: A result matrix with 0 rows or 0 columns is currently invalid, so this will error.  
+_foreach[](m[], f(x))_ - Maps elements from matrix _m_ to new values returned by function _f_.  
+_for[](r, c, f(i, j))_ - Create a matrix with _r_ rows and _c_ columns with element values returned by function _f_ given row index _i_ and column index _j_.  
 
 # Constants Reference
 _pi_ - π.  

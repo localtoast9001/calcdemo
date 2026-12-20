@@ -892,6 +892,12 @@ unique_ptr<block_body> parser::parse_block_body()
         }
     }
 
+    if (!expr)
+    {
+        log()(tok ? tok->location() : _reader.loc(), "error: expected expression.");
+        return nullptr;
+    }
+
     return make_unique<block_body>(std::move(statements), std::move(expr));
 }
 
