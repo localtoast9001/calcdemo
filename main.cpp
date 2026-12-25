@@ -36,12 +36,12 @@ int main(int argc, const char* argv[])
         bool result = false;
         if (args.path() == "--")
         {
-            result = run(loc, cin);
+            result = run(loc, cin, args.ll());
         }
         else
         {
             ifstream fs(args.path());
-            result = run(loc, fs);
+            result = run(loc, fs, args.ll());
         }
 
         return result ? 0 : 1;
@@ -67,7 +67,7 @@ int main(int argc, const char* argv[])
             stringstream ss;
             ss << program;
             source_location loc("--", 1, 1);
-            if (!run(loc, ss))
+            if (!run(loc, ss, string()))
             {
                 return 1;
             }
@@ -84,7 +84,10 @@ int main(int argc, const char* argv[])
     return 0;
 }
 
-bool run(const calc::source_location& loc, std::istream& program)
+bool run(
+    const calc::source_location& loc, 
+    std::istream& program,
+    const std::string& ll)
 {
     token_reader reader(program, message_log, loc);
     parser p(reader);
@@ -98,10 +101,10 @@ bool run(const calc::source_location& loc, std::istream& program)
 
     print_parsed(*root.get());
 
-    return run_parsed(*root.get());
+    return run_parsed(*root.get(), ll);
 }
 
-bool run_parsed(block_body& root)
+bool run_parsed(block_body& root, const std::string& ll)
 {
     unique_ptr<LLVMContext> context = make_unique<LLVMContext>();
     unique_ptr<Module> module = make_unique<Module>("calc demo", *context);
@@ -137,6 +140,20 @@ bool run_parsed(block_body& root)
     if (!calc_main_fn)
     {
         return false;
+    }
+
+    if (!ll.empty())
+    {
+        error_code ec;
+        raw_fd_ostream os(ll, ec);
+        if (ec)
+        {
+            cerr << "Unable to open file: " << ll << endl;
+            return false;
+        }
+
+        module->print(os, nullptr);
+        return true;
     }
 
     module->print(errs(), nullptr);

@@ -197,10 +197,11 @@ public:
             {
                 if (col == row.size() - 1)
                 {
-                    _tp.end_child_nodes();
+                    _tp.set_last_child_node();
                 }
 
                 visit(*element);
+                col++;
             }
 
             _tp.end_child_nodes();

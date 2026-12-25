@@ -33,6 +33,23 @@ Debug; set `CMAKE_BUILD_TYPE` to select another build type.
 
 > **Platform requirement:** This project requires LLVM 21 development files (`llvm-21-dev`) and Ubuntu 26.04 LTS or a compatible distribution with LLVM 21 packages. LLVM 18 and the unversioned `llvm-dev` package on Ubuntu 24.04 do not provide the required API/layout.
 
+## Debugging LLVM
+
+In VS Code, select **Debug calcdemo with LLVM** and start debugging. The
+configuration builds the Clang preset and uses GDB and Ubuntu's debuginfod
+server to find matching library symbols. It sends requested build IDs and
+source paths to that server; symbol downloads are cached. The C/C++ and CMake
+Tools extensions are required. If the symbol download fails, install the
+matching `libllvm21-dbgsym` package from Ubuntu's debug-symbol repository.
+
+For Ubuntu's LLVM 21 package, the launch configuration also maps LLVM source to
+`~/.cache/calcdemo/llvm-source/llvm`. Place the `llvm` directory from the
+matching, patched Ubuntu source package there. For example, with source
+repositories enabled, `apt source llvm-toolchain-21` downloads and unpacks the
+package; make sure its version matches `dpkg-query -W libllvm21`. Other LLVM
+builds may need a different source mapping. Distribution LLVM builds are
+optimized, so some variables and stepping behavior may be unavailable.
+
 # Usage
 Launch the main executable with no arguments. The console app is interactive. Enter an expression to calculate on a line and hit _enter_. It will parse, generate LLVM IR, JIT, and evaluate the expression using exported functions. Exit the app by typing `q` and hitting _enter_.  
 

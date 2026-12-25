@@ -143,6 +143,8 @@ namespace calc
         llvm::Function* get_delegate_alloc();
         llvm::Function* get_delegate_free();
         llvm::Function* get_delegate_copy();
+        
+        llvm::Function* get_trace_ptr();
 
         void add_named_value(const std::string& name, llvm::Value* v)
         {
@@ -187,6 +189,8 @@ namespace calc
         static const char DelegateAllocFuncName[];
         static const char DelegateFreeFuncName[];
         static const char DelegateCopyFuncName[];
+
+        static const char TracePtrFuncName[];
 
         calc::logger _log;
         calc::library& _lib;
@@ -296,6 +300,8 @@ namespace calc
         void generate_mul_matrix_matrix(llvm::Value* left, llvm::Value* right);
         void generate_div_scalar_scalar(llvm::Value* left, llvm::Value* right);
         void generate_div_matrix_scalar(llvm::Value* left, llvm::Value* right);
+
+        void trace_ptr(llvm::Value* ptr);
 
     private:
         code_generator_context& _ctx;

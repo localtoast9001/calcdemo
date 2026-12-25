@@ -73,17 +73,19 @@ void syntax_analyzer::visit_add(add_expression& expr)
         return;
     }
 
+    bool can_fail = false;
     if (expr.left()->result_type() == value_type_primitive::VALUE_TYPE_MATRIX ||
         expr.right()->result_type() == value_type_primitive::VALUE_TYPE_MATRIX)
     {
         expr.result_type(value_type_primitive::VALUE_TYPE_MATRIX);
+        can_fail = true; // operands with different dimensions.
     }
     else
     {
         expr.result_type(value_type_primitive::VALUE_TYPE_SCALAR);
     }
 
-    expr.can_fail(expr.left()->can_fail() || expr.right()->can_fail());
+    expr.can_fail(can_fail || expr.left()->can_fail() || expr.right()->can_fail());
 }
 
 void syntax_analyzer::visit_mul(mul_expression& expr)
@@ -169,7 +171,7 @@ void syntax_analyzer::visit_call(call_expression& expr)
         return;
     }
 
-    if (sym->data_type().primitive() != VALUE_TYPE_DELEGATE)
+    if (sym->data_type().primitive() != VALUE_TYPE_DELEGATE && sym->data_type().primitive() != VALUE_TYPE_PURE_FUNCTION)
     {
         _log(expr.start().location(), "error: '" + expr.function_name() + "' is not a function.");
         _has_errors = true;
@@ -217,7 +219,7 @@ void syntax_analyzer::visit_call(call_expression& expr)
     expr.result_type(fn_type.return_type());
     expr.sym_ref(*sym);
     bool call_can_fail = true;
-    if (sym->type() == SYMBOL_TYPE_EXTERN || sym->type() == SYMBOL_TYPE_GLOBAL)
+    if (sym->data_type() == VALUE_TYPE_PURE_FUNCTION)
     {
         // Assume any delegate calls can fail. Only direct calls that cannot fail will be clear.
         const function_builder* fnb = nullptr;
@@ -304,6 +306,7 @@ void syntax_analyzer::visit_matrix(matrix_expression& expr)
         return;
     }
 
+    bool can_fail = false;
     for (auto& row : rows)
     {
         if (cols == -1)
@@ -339,10 +342,13 @@ void syntax_analyzer::visit_matrix(matrix_expression& expr)
                 _has_errors = true;
                 return;
             }
+
+            can_fail = can_fail || cell->can_fail();
         }
     }
 
     expr.result_type(value_type_primitive::VALUE_TYPE_MATRIX);
+    expr.can_fail(can_fail);
 }
 
 void syntax_analyzer::visit_var(var_expression& expr)
@@ -356,8 +362,34 @@ void syntax_analyzer::visit_var(var_expression& expr)
         return;
     }
 
-    expr.sym_ref(*sym);
-    expr.result_type(sym->data_type());
+    auto resolved_sym = sym;
+    if (sym->type() != SYMBOL_TYPE_CONSTANT && 
+        sym->type() != SYMBOL_TYPE_GLOBAL && 
+        sym->type() != SYMBOL_TYPE_EXTERN && 
+        owning_scope != &_scope)
+    {
+        auto s = &_scope;
+        while (s != owning_scope && s)
+        {
+            auto fnb = s->function();
+            symbol_info capture_sym(sym->name(), SYMBOL_TYPE_CAPTURE_MEMBER, sym->data_type());
+            if (!s->define(sym->name(), capture_sym))
+            {
+                _log(expr.start().location(), "internal error: defining capture member " + sym->name());
+                _has_errors = true;
+                return;
+            }
+
+            fnb->add_capture(capture_sym);
+            fnb->delegate_invoke(true);
+            s = const_cast<scope*>(s->parent());
+        }
+
+        resolved_sym = _scope.find(sym->name(), owning_scope);
+    }
+
+    expr.sym_ref(*resolved_sym);
+    expr.result_type(resolved_sym->data_type());
 }
 
 void syntax_analyzer::visit_pow(pow_expression& expr)
@@ -546,6 +578,11 @@ void syntax_analyzer::statement_analyzer::visit_assign(assign_statement& s)
     }
 
     auto var_type = s.value()->result_type();
+    if (var_type == VALUE_TYPE_PURE_FUNCTION)
+    {
+        // function references need to be wrapped in a delegate to be saved as a variable.
+        var_type = value_type(var_type.fn_type(), false);
+    }
 
     symbol_info sym(
         _scope.name_qualifier() + s.var_name(), 
@@ -610,7 +647,7 @@ void syntax_analyzer::statement_analyzer::visit_function(function_statement& s)
     }
 
     // define the function.
-    value_type fn_type(function_type(return_type, param_types));
+    value_type fn_type(function_type(return_type, param_types), true);
     symbol_info fn_sym(
         s.name(),
         _scope.parent() ? SYMBOL_TYPE_LOCAL : SYMBOL_TYPE_GLOBAL,

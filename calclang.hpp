@@ -127,6 +127,7 @@ namespace calc
         VALUE_TYPE_MATRIX,
         VALUE_TYPE_DELEGATE,
         VALUE_TYPE_BOOL,
+        VALUE_TYPE_PURE_FUNCTION,
     };
 
     class function_type;
@@ -161,8 +162,8 @@ namespace calc
         {
         }
 
-        value_type(const function_type& fn)
-        : _primitive(VALUE_TYPE_DELEGATE), _fn_type(std::make_unique<function_type>(fn))
+        value_type(const function_type& fn, bool pure = false)
+        : _primitive(pure ? VALUE_TYPE_PURE_FUNCTION : VALUE_TYPE_DELEGATE), _fn_type(std::make_unique<function_type>(fn))
         {
         }
 
@@ -501,7 +502,7 @@ namespace calc
             _delegate_invoke = v;
         }
 
-        const std::vector<symbol_info> local_vars() const
+        const std::vector<symbol_info>& local_vars() const
         {
             return _local_vars;
         }
@@ -509,6 +510,16 @@ namespace calc
         void add_local(const symbol_info& v)
         {
             _local_vars.push_back(v);
+        }
+
+        const std::vector<symbol_info>& captures() const
+        {
+            return _captures;
+        }
+
+        void add_capture(const symbol_info& v)
+        {
+            _captures.push_back(v);
         }
 
         function_info to_info() const;

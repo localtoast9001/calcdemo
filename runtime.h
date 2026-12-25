@@ -73,6 +73,9 @@ extern "C"
     DLLEXPORT void CALC_clear_failure();
     DLLEXPORT const char* CALC_get_failure();
 
+    // Debugging support.
+    DLLEXPORT void TRACE_ptr(void *p);
+
     // Supplemental scalar functions not available in the C runtime.
 
     DLLEXPORT double ln(double x);

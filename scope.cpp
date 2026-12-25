@@ -14,7 +14,10 @@ void scope::init(const library& lib)
     for (auto& p : lib.functions())
     {
         auto fn_info = p.second.get();
-        symbol_info info(fn_info->extern_symbol(), SYMBOL_TYPE_EXTERN, fn_info->signature());
+        symbol_info info(
+            fn_info->extern_symbol(),
+            SYMBOL_TYPE_EXTERN, 
+            value_type(fn_info->signature(), true));
         _symbols[p.first] = info;
     }
 }

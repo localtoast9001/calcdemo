@@ -185,12 +185,6 @@ void code_generator::visit_unary(unary_expression& expr)
 void code_generator::visit_call(call_expression& expr)
 {
     auto& sym = expr.sym_ref();
-    Function* fn = _ctx.mod().getFunction(sym.name());
-    if (!fn)
-    {
-        _ctx.LOG_INTERNAL_ERROR(expr.start().location());
-        return;
-    }
 
     vector<Value*> args;
     list<Value*> cleanup;
@@ -210,7 +204,50 @@ void code_generator::visit_call(call_expression& expr)
         args.push_back(arg_val);
     }
 
-    _result = _ctx.builder().CreateCall(fn, args, "calltmp");
+    if (sym.data_type() == VALUE_TYPE_PURE_FUNCTION)
+    {
+        Function* fn = _ctx.mod().getFunction(sym.name());
+        if (!fn)
+        {
+            _ctx.LOG_INTERNAL_ERROR(expr.start().location());
+            return;
+        }
+
+        _result = _ctx.builder().CreateCall(fn, args, "calltmp");
+    }
+    else
+    {
+        // delegate dispatch.
+        auto ptr = sym.type() == SYMBOL_TYPE_LOCAL ?
+            _ctx.find_named_value(sym.name()) :
+            _ctx.mod().getGlobalVariable(sym.name(), true);
+        if (!ptr)
+        {
+            _ctx.LOG_INTERNAL_ERROR(expr.start().location());
+            return;
+        }
+
+        trace_ptr(ptr);
+        auto ptr_type = PointerType::get(_ctx.context(), 0);
+        auto delegate_obj_ptr = _ctx.builder().CreateLoad(ptr_type, ptr, "delegateobj");
+        trace_ptr(delegate_obj_ptr);
+        auto vtbl_ptr = _ctx.builder().CreateLoad(ptr_type, delegate_obj_ptr, "vtbl");
+        trace_ptr(vtbl_ptr);
+        auto method_slot = _ctx.builder().CreateGEP(
+            _ctx.get_delegate_vtbl_type(), 
+            vtbl_ptr, 
+            {
+                ConstantInt::getIntegerValue(_ctx.get_size_t_type(), APInt(32, 0)), // if everything was an array index.
+                ConstantInt::getIntegerValue(_ctx.get_size_t_type(), APInt(32, 1)) // field index.
+            }, 
+            "invoke_slot");
+        trace_ptr(method_slot);
+        auto fn_type = _ctx.convert(sym.data_type().fn_type(), true);
+        auto method_ptr = _ctx.builder().CreateLoad(ptr_type, method_slot, "invoke");
+        trace_ptr(method_ptr);
+        args.insert(args.begin(), delegate_obj_ptr);
+        _result = _ctx.builder().CreateCall(fn_type, method_ptr, args, "calltmp");
+    }
 
     // delete matrix arguments.
     for (auto& m : cleanup)
@@ -656,6 +693,11 @@ void code_generator::visit_if(if_expression& expr)
 {
     Function* cur_fn = _ctx.builder().GetInsertBlock()->getParent();
 
+    // NOTE: Attempt to insert the needed blocks ahead of time to make debugging easier.
+    BasicBlock* then_block = BasicBlock::Create(_ctx.context(), "then", cur_fn);
+    BasicBlock* else_block = BasicBlock::Create(_ctx.context(), "else", cur_fn);
+    BasicBlock* end_block = BasicBlock::Create(_ctx.context(), "endif", cur_fn);
+
     auto& condition = *expr.condition();
     Value* cond_val = visit_child(condition);
     if (!cond_val)
@@ -672,9 +714,6 @@ void code_generator::visit_if(if_expression& expr)
         cond_val = ne_zero;
     }
 
-    BasicBlock* then_block = BasicBlock::Create(_ctx.context(), "then", cur_fn);
-    BasicBlock* else_block = BasicBlock::Create(_ctx.context(), "else", cur_fn);
-    BasicBlock* end_block = BasicBlock::Create(_ctx.context(), "endif", cur_fn);
     _ctx.builder().CreateCondBr(cond_val, then_block, else_block);
 
     _ctx.builder().SetInsertPoint(then_block);
@@ -687,6 +726,9 @@ void code_generator::visit_if(if_expression& expr)
 
     _ctx.builder().CreateBr(end_block);
 
+    // NOTE: With nested branches, the end of the then block may be different than the starting then block.
+    auto end_then_block = _ctx.builder().GetInsertBlock();
+
     _ctx.builder().SetInsertPoint(else_block);
     auto& else_branch = *expr.else_branch();
     Value* else_val = visit_child(else_branch);
@@ -696,10 +738,12 @@ void code_generator::visit_if(if_expression& expr)
     }
 
     _ctx.builder().CreateBr(end_block);
+    auto end_else_block = _ctx.builder().GetInsertBlock();
+
     _ctx.builder().SetInsertPoint(end_block);
     PHINode* phi = _ctx.builder().CreatePHI(_ctx.convert(expr.result_type()), 2, "iftmp");
-    phi->addIncoming(then_val, then_block);
-    phi->addIncoming(else_val, else_block);
+    phi->addIncoming(then_val, end_then_block);
+    phi->addIncoming(else_val, end_else_block);
     _result = phi;
 }
 
@@ -964,7 +1008,9 @@ void code_generator::declare_module()
                 init_val = ConstantPointerNull::get(PointerType::get(_ctx.context(), 0));
             } break;
             default:
-                return; // Not implemented.
+            {
+                init_val = ConstantPointerNull::get(PointerType::get(_ctx.context(), 0));
+            } break;
         }
 
         GlobalVariable* gbl_var = new GlobalVariable(
@@ -1089,6 +1135,12 @@ bool code_generator::generate_function(
     expression* body)
 {
     Function* func = _ctx.mod().getFunction(fnb->full_name());
+    if (!func)
+    {
+        _ctx.LOG_INTERNAL_ERROR(body->start().location());
+        return false;
+    }
+
     BasicBlock* entry = BasicBlock::Create(_ctx.context(), "entry", func);
 
     BasicBlock* fail_block = fnb->can_fail() ?
@@ -1143,3 +1195,12 @@ bool code_generator::generate_function(
     
     return true;
 }
+
+void code_generator::trace_ptr(Value* ptr)
+{
+#ifdef TRACE_PTR
+    auto fn = _ctx.get_trace_ptr();
+    _ctx.builder().CreateCall(fn, { ptr });
+#endif // TRACE_PTR
+}
+

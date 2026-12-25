@@ -11,7 +11,7 @@
 #include <limits>
 #include <memory>
 #include <string>
-
+#include <iostream>
 
 std::string ErrorMessage;
 
@@ -955,3 +955,7 @@ double product(MATRIX* range, DELEGATE* func)
     return result;    
 }
 
+void TRACE_ptr(void *p)
+{
+    std::cerr << std::hex << p << std::endl;
+}

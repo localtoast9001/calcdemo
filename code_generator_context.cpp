@@ -31,6 +31,8 @@ const char code_generator_context::DelegateAllocFuncName[] = "DELEGATE_alloc";
 const char code_generator_context::DelegateFreeFuncName[] = "DELEGATE_free";
 const char code_generator_context::DelegateCopyFuncName[] = "DELEGATE_copy";
 
+const char code_generator_context::TracePtrFuncName[] = "TRACE_ptr";
+
 Type* code_generator_context::convert(value_type source)
 {
     switch (source.primitive())
@@ -244,6 +246,28 @@ Function* code_generator_context::get_matrix_set()
             set_fn_type,
             Function::ExternalLinkage,
             "MATRIX_set",
+            _module);
+    }
+
+    return result;
+}
+
+Function* code_generator_context::get_trace_ptr()
+{
+    auto result = _module.getFunction(TracePtrFuncName);
+    if (!result)
+    {
+        auto ptr_type = PointerType::get(_context, 0);
+        auto fn_type = FunctionType::get(
+            Type::getVoidTy(_context),
+            {
+                ptr_type,
+            },
+            false);
+        result = Function::Create(
+            fn_type,
+            Function::ExternalLinkage,
+            TracePtrFuncName,
             _module);
     }
 
