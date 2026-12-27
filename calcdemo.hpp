@@ -143,6 +143,9 @@ namespace calc
         llvm::Function* get_delegate_alloc();
         llvm::Function* get_delegate_free();
         llvm::Function* get_delegate_copy();
+        llvm::Function* get_delegate_ref_scalar();
+        llvm::Function* get_delegate_ref_matrix();
+        llvm::Function* get_delegate_ref_delegate();
         
         llvm::Function* get_trace_ptr();
 
@@ -189,6 +192,9 @@ namespace calc
         static const char DelegateAllocFuncName[];
         static const char DelegateFreeFuncName[];
         static const char DelegateCopyFuncName[];
+        static const char DelegateRefScalarFuncName[];
+        static const char DelegateRefMatrixFuncName[];
+        static const char DelegateRefDelegateFuncName[];
 
         static const char TracePtrFuncName[];
 
@@ -206,6 +212,7 @@ namespace calc
         llvm::Function* get_matrix_binary_function(const char* name);
         llvm::Function* get_matrix_of_matrix_scalar_function(const char* name);
         llvm::Function* get_matrix_of_scalar_matrix_function(const char* name);
+        llvm::Function* get_delegate_capture_ref_function(const char* name);
     };
 
     /**
@@ -281,8 +288,12 @@ namespace calc
         void free_matrix(llvm::Value* m);
         void set_matrix(llvm::Value* m, int32_t row_index, int32_t col_index, llvm::Value* v);
         llvm::Value* copy_matrix(llvm::Value* m);
+        llvm::Value* alloc_delegate(llvm::Value* vtbl, size_t capture_count);
         void free_delegate(llvm::Value* d);
         llvm::Value* copy_delegate(llvm::Value* d);
+        llvm::Value* delegate_ref_scalar(llvm::Value* d, size_t index);
+        llvm::Value* delegate_ref_matrix(llvm::Value* d, size_t index);
+        llvm::Value* delegate_ref_delegate(llvm::Value* d, size_t index);
         void break_on_fail();
 
         void generate_add_scalar_scalar(llvm::Value* left, llvm::Value* right);
@@ -302,6 +313,10 @@ namespace calc
         void generate_div_matrix_scalar(llvm::Value* left, llvm::Value* right);
 
         void trace_ptr(llvm::Value* ptr);
+
+        llvm::Function* generate_delegate_dtor(function_builder* fnb);
+        llvm::GlobalVariable* generate_delegate_vtbl(function_builder* fnb, llvm::Function* invoke, llvm::Function* dtor);
+        llvm::Function* generate_delegate_new(function_builder* fnb, llvm::GlobalVariable* vtbl);
 
     private:
         code_generator_context& _ctx;

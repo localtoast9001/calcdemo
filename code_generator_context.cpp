@@ -30,6 +30,9 @@ const char code_generator_context::MatrixDivSFuncName[] = "MATRIX_divs";
 const char code_generator_context::DelegateAllocFuncName[] = "DELEGATE_alloc";
 const char code_generator_context::DelegateFreeFuncName[] = "DELEGATE_free";
 const char code_generator_context::DelegateCopyFuncName[] = "DELEGATE_copy";
+const char code_generator_context::DelegateRefScalarFuncName[] = "DELEGATE_ref_scalar";
+const char code_generator_context::DelegateRefMatrixFuncName[] = "DELEGATE_ref_matrix";
+const char code_generator_context::DelegateRefDelegateFuncName[] = "DELEGATE_ref_delegate";
 
 const char code_generator_context::TracePtrFuncName[] = "TRACE_ptr";
 
@@ -482,6 +485,45 @@ Function* code_generator_context::get_matrix_of_scalar_matrix_function(const cha
 
     return result;
 }
+
+Function* code_generator_context::get_delegate_ref_scalar()
+{
+    return get_delegate_capture_ref_function(DelegateRefScalarFuncName);
+}
+
+Function* code_generator_context::get_delegate_ref_matrix()
+{
+    return get_delegate_capture_ref_function(DelegateRefMatrixFuncName);
+}
+
+Function* code_generator_context::get_delegate_ref_delegate()
+{
+    return get_delegate_capture_ref_function(DelegateRefDelegateFuncName);
+}
+
+Function* code_generator_context::get_delegate_capture_ref_function(const char* name)
+{
+    auto result = _module.getFunction(name);
+    if (!result)
+    {
+        auto delegate_ptr_type = get_delegate_ptr_type();
+        auto fn_type = FunctionType::get(
+            PointerType::get(_context, 0),
+            {
+                delegate_ptr_type,
+                get_size_t_type(),
+            },
+            false);
+        result = Function::Create(
+            fn_type,
+            Function::ExternalLinkage,
+            name,
+            _module);
+    }
+
+    return result;
+}
+
 
 void code_generator_context::log_internal_error(
     const calc::source_location& source_loc, 

@@ -416,12 +416,16 @@ namespace calc
     {
     public:
         symbol_info()
-        : _name(), _type(SYMBOL_TYPE_NONE), _data_type(VALUE_TYPE_NONE)
+        : _name(), _type(SYMBOL_TYPE_NONE), _data_type(VALUE_TYPE_NONE), _capture_index(0)
         {
         }
 
-        symbol_info(const std::string& name, symbol_type sym_type, const value_type& data_type)
-        : _name(name), _type(sym_type), _data_type(data_type)
+        symbol_info(
+            const std::string& name,
+            symbol_type sym_type,
+            const value_type& data_type,
+            size_t capture_index = 0)
+        : _name(name), _type(sym_type), _data_type(data_type), _capture_index(capture_index)
         {
         }
 
@@ -431,8 +435,9 @@ namespace calc
         ~symbol_info() = default;
 
         const std::string& name() const { return _name; }
-        symbol_type type() const { return _type; }
+        constexpr symbol_type type() const { return _type; }
         const value_type& data_type() const { return _data_type; }
+        constexpr size_t capture_index() const { return _capture_index; }
 
         symbol_info& operator=(const symbol_info& copy);
         symbol_info& operator=(symbol_info&& move);
@@ -440,6 +445,7 @@ namespace calc
         std::string _name;
         symbol_type _type;
         value_type _data_type;
+        size_t _capture_index; // for symbols that are captures, this is the index into the capture struct.
     };
 
     /**
@@ -517,9 +523,19 @@ namespace calc
             return _captures;
         }
 
+        const std::vector<symbol_info>& capture_sources() const
+        {
+            return _capture_sources;
+        }
+
         void add_capture(const symbol_info& v)
         {
             _captures.push_back(v);
+        }
+
+        void add_capture_source(const symbol_info& v)
+        {
+            _capture_sources.push_back(v);
         }
 
         function_info to_info() const;
@@ -529,6 +545,7 @@ namespace calc
         std::vector<symbol_info> _parameters;
         std::vector<symbol_info> _local_vars;
         std::vector<symbol_info> _captures;
+        std::vector<symbol_info> _capture_sources;
         value_type _return_type;
         bool _can_fail;
         bool _delegate_invoke;

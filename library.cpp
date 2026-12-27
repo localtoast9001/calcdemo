@@ -117,6 +117,8 @@ const fn_reg MatrixOfMatrixScalarScalarScalarFunctions[] =
     { "mradd", true, MatrixPrefix },
 };
 
+const fn_reg ReduceFunction("reduce", true);
+
 map<string, double> Constants = 
 {
     { "pi", M_PI },
@@ -258,4 +260,13 @@ void library::init()
     {
         _functions[fr.name()] = fr.to_info(s_of_m_fn_s_s);
     }
+
+    function_type reduce_type(
+        value_type_primitive::VALUE_TYPE_SCALAR,
+        {
+            value_type_primitive::VALUE_TYPE_MATRIX,
+            binary_function_type,
+            value_type_primitive::VALUE_TYPE_SCALAR,
+        });
+    _functions[ReduceFunction.name()] = ReduceFunction.to_info(reduce_type);
 }

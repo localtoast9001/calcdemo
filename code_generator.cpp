@@ -454,6 +454,30 @@ void code_generator::visit_var(var_expression& expr)
                 return;
             }
         } break;
+        case SYMBOL_TYPE_CAPTURE_MEMBER:
+        {
+            auto cur_fn = _ctx.builder().GetInsertBlock()->getParent();
+            auto this_ptr = cur_fn->getArg(0);
+            Value* member_ref = nullptr;
+            switch (sym.data_type().primitive())
+            {
+                case VALUE_TYPE_SCALAR:
+                    member_ref = delegate_ref_scalar(this_ptr, sym.capture_index());
+                    v = _ctx.builder().CreateLoad(_ctx.get_double_type(), member_ref, sym.name());
+                    break;
+                case VALUE_TYPE_MATRIX:
+                    member_ref = delegate_ref_matrix(this_ptr, sym.capture_index());
+                    v = _ctx.builder().CreateLoad(_ctx.get_matrix_ptr_type(), member_ref, sym.name());
+                    break;
+                case VALUE_TYPE_DELEGATE:
+                    member_ref = delegate_ref_delegate(this_ptr, sym.capture_index());
+                    v = _ctx.builder().CreateLoad(_ctx.get_delegate_ptr_type(), member_ref, sym.name());
+                    break;
+                default:
+                    _ctx.LOG_INTERNAL_ERROR(expr.start().location());
+                    return;
+            }
+        } break;
         default:
             break;
     }
@@ -764,6 +788,80 @@ void code_generator::visit_function(function_expression& expr)
     }
 
     // Create a destructor method.
+    Function* dtor = generate_delegate_dtor(fnb);
+
+    // Create the vtbl global.
+    auto vtbl = generate_delegate_vtbl(fnb, fn, dtor);
+
+    // create the delegate object.
+    Function* new_fn = generate_delegate_new(fnb, vtbl);
+    if (!new_fn)
+    {
+        _ctx.LOG_INTERNAL_ERROR(expr.start().location());
+        return;
+    }
+
+    // NOTE: Not copying objects before passing them to the delegate new function. They will be copied internally. 
+    // NOTE: arguments to the new function do not need to be freed after the call as a result.
+    vector<Value*> args;
+    for (auto& c : fnb->capture_sources())
+    {
+        switch (c.type())
+        {
+            case SYMBOL_TYPE_PARAM:
+            {
+                auto arg = _ctx.find_named_value(c.name());
+                args.push_back(arg);
+            } break;
+            case SYMBOL_TYPE_LOCAL:
+            {
+                auto local_var = _ctx.find_named_value(c.name());
+                auto v = _ctx.builder().CreateLoad(_ctx.convert(c.data_type()), local_var, c.name() + "value");
+                args.push_back(v);
+            } break;
+            case SYMBOL_TYPE_CAPTURE_MEMBER:
+            {
+                auto current_fn = _ctx.builder().GetInsertBlock()->getParent();
+                auto this_ptr = current_fn->getArg(0);
+                Value* member_ref = nullptr;
+                Value* member_val = nullptr;
+                switch (c.data_type().primitive())
+                {
+                    case VALUE_TYPE_SCALAR:
+                        member_ref = delegate_ref_scalar(this_ptr, c.capture_index());
+                        member_val = _ctx.builder().CreateLoad(_ctx.get_double_type(), member_ref, c.name());
+                        break;
+                    case VALUE_TYPE_MATRIX:
+                        member_ref = delegate_ref_matrix(this_ptr, c.capture_index());
+                        member_val = _ctx.builder().CreateLoad(_ctx.get_matrix_ptr_type(), member_ref, c.name());
+                        break;
+                    case VALUE_TYPE_DELEGATE:
+                        member_ref = delegate_ref_delegate(this_ptr, c.capture_index());
+                        member_val = _ctx.builder().CreateLoad(_ctx.get_delegate_ptr_type(), member_ref, c.name());
+                        break;
+                    default:
+                        _ctx.LOG_INTERNAL_ERROR(expr.start().location());
+                        return;
+                }
+
+                args.push_back(member_val);
+            } break;
+            default:
+                _ctx.LOG_INTERNAL_ERROR(expr.start().location());
+                return;
+        }
+    }
+
+    Value* delegate_ptr = _ctx.builder().CreateCall(
+        new_fn, 
+        args,
+        "newdelegate");
+
+    _result = delegate_ptr;
+}
+
+Function* code_generator::generate_delegate_dtor(function_builder* fnb)
+{
     FunctionType* dtor_type = FunctionType::get(
         Type::getVoidTy(_ctx.context()),
         {
@@ -776,35 +874,144 @@ void code_generator::visit_function(function_expression& expr)
         0, 
         fnb->full_name() + "$dtor", 
         &_ctx.mod());
-    dtor->args().begin()->setName("this$");
+    auto implicit_arg = dtor->getArg(0);
+    implicit_arg->setName("this$");
     BasicBlock* entry = BasicBlock::Create(_ctx.context(), "entry", dtor);
     IRBuilder<> dtor_builder = IRBuilder<>(_ctx.context());
     dtor_builder.SetInsertPoint(entry);
-    dtor_builder.CreateRetVoid();
+    size_t index = 0;
 
-    // Create the vtbl global.
+    // create a child context and generator for the function body.
+    code_generator_context dtor_ctx(
+        _ctx.log(),
+        _ctx.mb(),
+        _ctx.lib(),
+        _ctx.context(),
+        _ctx.mod(),
+        dtor_builder);
+    code_generator dtor_gen(dtor_ctx);    
+    for (auto& c : fnb->captures())
+    {
+        Value* ref = nullptr;
+        Value* ptr = nullptr;
+        switch (c.data_type().primitive())
+        {
+            case VALUE_TYPE_DELEGATE:
+                ref = dtor_gen.delegate_ref_delegate(implicit_arg, index);
+                ptr = dtor_builder.CreateLoad(_ctx.get_delegate_ptr_type(), ref, c.name());
+                dtor_gen.free_delegate(ptr);
+                break;
+            case VALUE_TYPE_MATRIX:
+                ref = dtor_gen.delegate_ref_matrix(implicit_arg, index);
+                ptr = dtor_builder.CreateLoad(_ctx.get_matrix_ptr_type(), ref, c.name());
+                dtor_gen.free_matrix(ptr);
+                break;
+            default:
+                break; // no cleanup needed.
+        }
+
+        index++;
+    }
+
+    dtor_builder.CreateRetVoid();
+    return dtor;
+}
+
+GlobalVariable* code_generator::generate_delegate_vtbl(
+    function_builder* fnb, 
+    llvm::Function* invoke, 
+    llvm::Function* dtor)
+{
     auto vtbl_type = _ctx.get_delegate_vtbl_type();
-    auto vtbl_init = ConstantStruct::get(vtbl_type, { dtor, fn });
-    auto vtbl = new GlobalVariable(
+    auto vtbl_init = ConstantStruct::get(vtbl_type, { dtor, invoke });
+    return new GlobalVariable(
         _ctx.mod(),
         vtbl_type, 
         true, 
         GlobalValue::InternalLinkage, 
         vtbl_init, 
         fnb->full_name() + "$vtbl");
+}
 
-    // create the delegate object.
-    Function* alloc_fn = _ctx.get_delegate_alloc();
-    Value* delegate_ptr = _ctx.builder().CreateCall(
-        alloc_fn, 
+/**
+ * @brief Generates a function that allocates and initializes a delegate instance.
+ * @param fnb function builder for the delegate.
+ * @param vtbl global variable for the delegate vtbl.
+ * @returns the function to allocate and initialize the delegate.
+ */
+Function* code_generator::generate_delegate_new(
+    function_builder* fnb, 
+    llvm::GlobalVariable* vtbl)
+{
+    vector<Type*> arg_types;
+    for(auto& c: fnb->captures())
+    {
+        arg_types.push_back(_ctx.convert(c.data_type()));
+    }
+
+    FunctionType* fn_type = FunctionType::get(
+        _ctx.get_delegate_ptr_type(),
+        arg_types,
+        false);
+    Function* fn = Function::Create(
+        fn_type,
+        GlobalValue::InternalLinkage, 
+        0, 
+        fnb->full_name() + "$new", 
+        &_ctx.mod());
+
+    BasicBlock* entry = BasicBlock::Create(_ctx.context(), "entry", fn);
+    IRBuilder<> fn_builder = IRBuilder<>(_ctx.context());
+    fn_builder.SetInsertPoint(entry);
+
+    // create a child context and generator for the function body.
+    code_generator_context fn_ctx(
+        _ctx.log(),
+        _ctx.mb(),
+        _ctx.lib(),
+        _ctx.context(),
+        _ctx.mod(),
+        fn_builder);
+    code_generator fn_gen(fn_ctx);
+
+    // Invoke DELEGATE_alloc extern.
+    Value* new_obj = fn_gen.alloc_delegate(vtbl, fnb->captures().size());
+    
+    // initialize the capture members.
+    unsigned int arg_index = 0;
+    for (auto& c : fnb->captures())
+    {
+        auto arg = fn->getArg(arg_index);
+        arg->setName(c.name());
+
+        Value* member_ptr = nullptr;
+        switch (c.data_type().primitive())
         {
-            vtbl,
-            ConstantInt::get(_ctx.get_size_t_type(), 0), // TODO: supply fields.
-        },
-        "newdelegate");
+            case VALUE_TYPE_SCALAR:
+            {
+                member_ptr = fn_gen.delegate_ref_scalar(new_obj, arg_index);
+                fn_builder.CreateStore(arg, member_ptr);
+            } break;
+            case VALUE_TYPE_MATRIX:
+            {
+                member_ptr = fn_gen.delegate_ref_matrix(new_obj, arg_index);
+                auto mat_copy = fn_gen.copy_matrix(arg);
+                fn_builder.CreateStore(mat_copy, member_ptr);
+            } break;
+            case VALUE_TYPE_DELEGATE:
+            {
+                member_ptr = fn_gen.delegate_ref_delegate(new_obj, arg_index);
+                auto del_copy = fn_gen.copy_delegate(arg);
+                fn_builder.CreateStore(del_copy, member_ptr);
+            } break;
+            default:
+                return nullptr; // internal error.
+        }
+    }
 
-    // TODO: initialize capture.
-    _result = delegate_ptr;
+    // return the new object from the function.
+    fn_builder.CreateRet(new_obj);
+    return fn;
 }
 
 void code_generator::visit_block(block_expression& expr)
@@ -1058,7 +1265,7 @@ void code_generator::declare_module()
     }
 }
 
-llvm::Value* code_generator::copy_matrix(llvm::Value* m)
+Value* code_generator::copy_matrix(Value* m)
 {
     // copy the matrix. Whatever uses it will free the copy.
     Function* mat_copy_fn = _ctx.get_matrix_copy();
@@ -1068,7 +1275,20 @@ llvm::Value* code_generator::copy_matrix(llvm::Value* m)
         "matcopy");
 }
 
-void code_generator::free_delegate(llvm::Value* d)
+Value* code_generator::alloc_delegate(Value* vtbl, size_t capture_count)
+{
+    auto fn = _ctx.get_delegate_alloc();
+    return _ctx.builder().CreateCall(
+        fn,
+        {
+            vtbl,
+            ConstantInt::get(_ctx.get_size_t_type(), APInt(32, capture_count)),
+        },
+        "newobj");
+}
+
+
+void code_generator::free_delegate(Value* d)
 {
     auto fn = _ctx.get_delegate_free();
     _ctx.builder().CreateCall(
@@ -1088,6 +1308,42 @@ llvm::Value* code_generator::copy_delegate(llvm::Value* d)
             d,
         },
         "delfree");
+}
+
+Value* code_generator::delegate_ref_scalar(Value* d, size_t index)
+{
+    auto fn = _ctx.get_delegate_ref_scalar();
+    return _ctx.builder().CreateCall(
+        fn,
+        {
+            d,
+            ConstantInt::get(_ctx.get_size_t_type(), APInt(32, index)),
+        },
+        "refscalar");
+}
+
+Value* code_generator::delegate_ref_matrix(Value* d, size_t index)
+{
+    auto fn = _ctx.get_delegate_ref_matrix();
+    return _ctx.builder().CreateCall(
+        fn,
+        {
+            d,
+            ConstantInt::get(_ctx.get_size_t_type(), APInt(32, index)),
+        },
+        "refmatrix");
+}
+
+Value* code_generator::delegate_ref_delegate(Value* d, size_t index)
+{
+    auto fn = _ctx.get_delegate_ref_delegate();
+    return _ctx.builder().CreateCall(
+        fn,
+        {
+            d,
+            ConstantInt::get(_ctx.get_size_t_type(), APInt(32, index)),
+        },
+        "refdelegate");
 }
 
 void code_generator::statement_generator::visit_assign(assign_statement& s)

@@ -372,7 +372,11 @@ void syntax_analyzer::visit_var(var_expression& expr)
         while (s != owning_scope && s)
         {
             auto fnb = s->function();
-            symbol_info capture_sym(sym->name(), SYMBOL_TYPE_CAPTURE_MEMBER, sym->data_type());
+            symbol_info capture_sym(
+                sym->name(),
+                SYMBOL_TYPE_CAPTURE_MEMBER,
+                sym->data_type(), 
+                fnb->captures().size());
             if (!s->define(sym->name(), capture_sym))
             {
                 _log(expr.start().location(), "internal error: defining capture member " + sym->name());
@@ -557,6 +561,21 @@ void syntax_analyzer::visit_function(function_expression& expr)
 
     value_type fn_type(function_type(fnb->return_type(), param_types));
     expr.result_type(fn_type);
+
+    // Create references to the symbols that are referenced by the captures, so the code that initializes the delegate can use them.
+    for (auto& c : fnb->captures())
+    {
+        const scope* owning_scope = nullptr;
+        auto cs = _scope.find(c.name(), owning_scope);
+        if (owning_scope != &_scope)
+        {
+            _log(expr.start().location(), "internal error: capture source scope is not the current source. That should have been filled in.");
+            _has_errors = true;
+            return;
+        }
+
+        fnb->add_capture_source(*cs); 
+    }
 }
 
 void syntax_analyzer::visit_block(block_expression& expr)

@@ -12,6 +12,7 @@
 #include <memory>
 #include <string>
 #include <iostream>
+#include <vector>
 
 std::string ErrorMessage;
 
@@ -955,6 +956,217 @@ double product(MATRIX* range, DELEGATE* func)
     return result;    
 }
 
+/**
+ * @brief Computes a scalar reduction of all elements in matrix m by calling f(a,b) with the accumulated value a and the element b, starting with default value def.
+ * @param m source matrix.
+ * @param f A function of params a and b where a is the accumulated value and be is the element value from matrix m.
+ * @param def the default first value passed to f for param a.
+ * @return The reduced value.
+ */
+double reduce(MATRIX* m, DELEGATE* f, double def)
+{
+    double result = def;
+    SCALAR_INVOKE fn = f->vtbl->invoke.s;
+    for (int i = 0; i < m->rows; i++)
+    {
+        for (int j = 0; j < m->cols; j++)
+        {
+            double b = MATRIX_get(m, i, j);
+            result = fn(f, result, b);
+        }
+    }
+
+    return result;
+}
+
+/**
+ * @brief Reduce each row of matrix _m_ by calling _f_ with the accumulated row _a_ and the row _b_, starting with the default row _def_.  
+ * @param m source matrix.
+ * @param f the function to accumulate a row.
+ * @param def the default row passed to f for the accumulated row for the 1st row.
+ * @returns A single row result of the reduction.
+ */
+MATRIX* rreduce(MATRIX* m, DELEGATE* f, MATRIX* def)
+{
+    if (def->cols != m->cols || def->rows != 1)
+    {
+        CALC_fail("Default row must be a single row matrix with the same number of columns as matrix m.");
+        return nullptr;
+    }
+
+    MATRIX_INVOKE fn = f->vtbl->invoke.m;
+    MATRIX* result = MATRIX_copy(def);
+    for (int i = 0; i < m->rows; i++)
+    {
+        MATRIX* a = result;
+        MATRIX* b = MATRIX_row(m, i);
+        result = fn(f, a, b);
+        MATRIX_free(a);
+        MATRIX_free(b);
+    }
+
+    return result;
+}
+
+/**
+ * @brief Reduce each column of matrix _m_ by calling _f_ with the accumlated column _a_ and the column _b_, starting with the default column _def_.  
+ * @param m source matrix.
+ * @param f the function to accumulate a column.
+ * @param def the default column passed to f for the accumulated column for the 1st column.
+ * @return A single column result of the reduction.
+ */
+MATRIX* creduce(MATRIX* m, DELEGATE* f, MATRIX* def)
+{
+    if (def->rows != m->rows || def->cols != 1)
+    {
+        CALC_fail("Default column must be a single column matrix with the same number of rows as matrix m.");
+        return nullptr;
+    }
+
+    MATRIX_INVOKE fn = f->vtbl->invoke.m;
+    MATRIX* result = MATRIX_copy(def);
+    for (int j = 0; j < m->cols; j++)
+    {
+        MATRIX* a = result;
+        MATRIX* b = MATRIX_col(m, j);
+        result = fn(f, a, b);
+        MATRIX_free(a);
+        MATRIX_free(b);
+    }
+
+    return result;
+}
+
+/**
+ * @brief Returns a non-zero value if any element in matrix _m_ causes function _f_ to return a non-zero value with the element as input.  
+ * @param m source matrix.
+ * @param f function of a scalar that satisfies the condition if it returns a value greater than zero given an element from the matrix as input.
+ * @returns 1.0 if any element satisfies the condition or 0.0 if none of the elements do.
+ */
+double any(MATRIX* m, DELEGATE* f)
+{
+    SCALAR_INVOKE fn = f->vtbl->invoke.s;
+    for (int i = 0; i < m->rows; i++)
+    {
+        for (int j = 0; j < m->cols; j++)
+        {
+            double x = MATRIX_get(m, i, j);
+            double v = fn(f, x);
+            if (v > 0.0)
+            {
+                return 1.0;
+            }
+        }
+    }
+
+    return 0.0;
+}
+
+/**
+ * @brief Filter elements of single row matrix _m_, including only elements where _f_ returns a value greater than zero for that element.  
+ * @note A result matrix with 0 rows or 0 columns is currently invalid, so this will error. It will also error if given a matrix with more than one row.
+ * @param m the row matrix to filter.
+ * @param f the filter function.
+ * @return A row matrix with the filtered values.
+ */
+MATRIX* filter(MATRIX* m, DELEGATE* f)
+{
+    if (m->rows != 1)
+    {
+        CALC_fail("filter only works with a single row matrix.");
+        return nullptr;
+    }
+
+    std::vector<double> vec;
+    SCALAR_INVOKE fn = f->vtbl->invoke.s;
+    for (int i = 0; i < m->cols; i++)
+    {
+        double v = MATRIX_get(m, 0, i);
+        if (fn(f, v) != 0.0)
+        {
+            vec.push_back(v);
+        }
+    }
+
+    if (vec.empty())
+    {
+        CALC_fail("No results from filter.");
+        return nullptr;
+    }
+
+    MATRIX* result = MATRIX_alloc(1, vec.size());
+    int col = 0;
+    for(auto e : vec)
+    {
+        MATRIX_set(result, 0, col++, e);
+    }
+
+    return result;
+}
+
+/**
+ * @brief Maps elements from matrix _m_ to new values returned by function _f_. 
+ * @param m source matrix.
+ * @param f the mapping function.
+ * @returns a new matrix with mapped values.
+ */
+MATRIX* foreach(MATRIX* m, DELEGATE* f)
+{
+    MATRIX* result = MATRIX_alloc(m->rows, m->cols);
+    SCALAR_INVOKE fn = f->vtbl->invoke.s;
+    for (int i = 0; i < m->rows; i++)
+    {
+        for (int j = 0; j < m->cols; j++)
+        {
+            double src = MATRIX_get(m, i, j);
+            double v = fn(f, src);
+            MATRIX_set(result, i, j, v);
+        }
+    }
+
+    return result;
+}
+
+/**
+ * @brief Create a matrix with _r_ rows and _c_ columns with element values returned by function _f_ given row index _i_ and column index _j_.  
+ * @param r the row count.
+ * @param c the column count.
+ * @param f the function to produce the element in the matrix given row index and column index.
+ * @returns a new matrix with values returned by f.
+ */
+MATRIX* _for(double r, double c, DELEGATE* f)
+{
+    int rn = r;
+    int cn = c;
+    if (rn <= 0 || cn <= 0)
+    {
+        CALC_fail("Row and column counts must be greater than zero.");
+        return nullptr;
+    }
+
+    MATRIX* result = MATRIX_alloc(rn, cn);
+    if (!result)
+    {
+        return nullptr;
+    }
+
+    SCALAR_INVOKE fn = f->vtbl->invoke.s;
+    for (int i = 0; i < rn; i++)
+    {
+        for (int j = 0; j < cn; j++)
+        {
+            double v = fn(f, (double)i, (double)j);
+            MATRIX_set(result, i, j, v);
+        }
+    }
+
+    return result;
+}
+
+/**
+ * @brief Code generation debug helper to trace a pointer to stderr.
+ * @param p the pointer to trace.
+ */
 void TRACE_ptr(void *p)
 {
     std::cerr << std::hex << p << std::endl;

@@ -131,6 +131,15 @@ extern "C"
     DLLEXPORT double sum(MATRIX* range, DELEGATE* func);
     DLLEXPORT double product(MATRIX* range, DELEGATE* func);
 
+    // Functional programming primitives.
+    DLLEXPORT double reduce(MATRIX* m, DELEGATE* f, double def);
+    DLLEXPORT MATRIX* rreduce(MATRIX* m, DELEGATE* f, MATRIX* def);
+    DLLEXPORT MATRIX* creduce(MATRIX* m, DELEGATE* f, MATRIX* def);
+    DLLEXPORT double any(MATRIX* m, DELEGATE* f);
+    DLLEXPORT MATRIX* filter(MATRIX* m, DELEGATE* f);
+    DLLEXPORT MATRIX* foreach(MATRIX* m, DELEGATE* f);
+    DLLEXPORT MATRIX* _for(double r, double c, DELEGATE* f);
+
 #ifdef __cplusplus
 } // extern "C"
 #endif
