@@ -20,6 +20,15 @@ void scope::init(const library& lib)
             value_type(fn_info->signature(), true));
         _symbols[p.first] = info;
     }
+
+    for (auto& c : lib.constants())
+    {
+        symbol_info sym(
+            c.first,
+            SYMBOL_TYPE_CONSTANT,
+            value_type_primitive::VALUE_TYPE_SCALAR);
+        _symbols[c.first] = sym;
+    }
 }
 
 const symbol_info* scope::find(const std::string& name, const scope*& owning_scope) const

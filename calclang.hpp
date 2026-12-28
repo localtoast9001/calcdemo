@@ -600,8 +600,14 @@ namespace calc
 
         void init();
 
+        const std::map<std::string, double>& constants() const
+        {
+            return _constants;
+        }
+
     private:
         std::map<std::string, std::unique_ptr<function_info>> _functions;
+        std::map<std::string, double> _constants;
     };
 
     /**

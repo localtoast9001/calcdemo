@@ -556,7 +556,13 @@ void syntax_analyzer::visit_function(function_expression& expr)
         return;
     }
 
-    fnb->return_type(expr.body()->result_type());
+    value_type return_type = expr.body()->result_type();
+    if (return_type == value_type_primitive::VALUE_TYPE_BOOL)
+    {
+        return_type = value_type_primitive::VALUE_TYPE_SCALAR;
+    }
+
+    fnb->return_type(return_type);
     fnb->can_fail(expr.body()->can_fail()); // The function expression itself does not fail - only when the function is run.
 
     value_type fn_type(function_type(fnb->return_type(), param_types));

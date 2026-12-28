@@ -118,13 +118,19 @@ const fn_reg MatrixOfMatrixScalarScalarScalarFunctions[] =
 };
 
 const fn_reg ReduceFunction("reduce", true);
+const fn_reg RReduceFunction("rreduce", true);
+const fn_reg CReduceFunction("creduce", true);
+const fn_reg AnyFunction("any", true);
+const fn_reg FilterFunction("filter", true);
+const fn_reg ForeachFunction("foreach", true);
+const fn_reg ForFunction("for", true, "_");
 
 map<string, double> Constants = 
 {
     { "pi", M_PI },
     { "e", M_E },
     { "tau", 2 * M_PI },
-    { "phi", (1.0 * sqrt(5)) / 2.0 },
+    { "phi", (1.0 + sqrt(5)) / 2.0 },
 };
 
 const function_info* library::find(const string& name) const
@@ -135,8 +141,8 @@ const function_info* library::find(const string& name) const
 
 bool library::find(const string& name, double& value) const
 {
-    auto it = Constants.find(name);
-    if (it == Constants.end())
+    auto it = _constants.find(name);
+    if (it == _constants.end())
     {
         return false;
     }
@@ -147,6 +153,8 @@ bool library::find(const string& name, double& value) const
 
 void library::init()
 {
+    _constants = Constants;
+    
     function_type unary_function_type(
         value_type_primitive::VALUE_TYPE_SCALAR, 
         { value_type_primitive::VALUE_TYPE_SCALAR });
@@ -269,4 +277,40 @@ void library::init()
             value_type_primitive::VALUE_TYPE_SCALAR,
         });
     _functions[ReduceFunction.name()] = ReduceFunction.to_info(reduce_type);
+
+    function_type mreduce_type(
+        value_type_primitive::VALUE_TYPE_MATRIX,
+        {
+            value_type_primitive::VALUE_TYPE_MATRIX,
+            binary_m_of_m_m_fn_type,
+            value_type_primitive::VALUE_TYPE_MATRIX,
+        });
+    _functions[RReduceFunction.name()] = RReduceFunction.to_info(mreduce_type);
+    _functions[CReduceFunction.name()] = CReduceFunction.to_info(mreduce_type);
+
+    function_type any_type(
+        value_type_primitive::VALUE_TYPE_SCALAR,
+        {
+            value_type_primitive::VALUE_TYPE_MATRIX,
+            unary_function_type,
+        });
+    _functions[AnyFunction.name()] = AnyFunction.to_info(any_type);
+    
+    function_type filter_or_map_type(
+        value_type_primitive::VALUE_TYPE_MATRIX,
+        {
+            value_type_primitive::VALUE_TYPE_MATRIX,
+            unary_function_type,
+        });
+    _functions[FilterFunction.name()] = FilterFunction.to_info(filter_or_map_type);
+    _functions[ForeachFunction.name()] = ForeachFunction.to_info(filter_or_map_type);
+    
+    function_type for_type(
+        value_type_primitive::VALUE_TYPE_MATRIX,
+        {
+            value_type_primitive::VALUE_TYPE_SCALAR,
+            value_type_primitive::VALUE_TYPE_SCALAR,
+            binary_function_type,
+        });
+    _functions[ForFunction.name()] = ForFunction.to_info(for_type);
 }

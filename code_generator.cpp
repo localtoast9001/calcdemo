@@ -1426,6 +1426,11 @@ bool code_generator::generate_function(
         return false;
     }
 
+    if (body->result_type() == value_type_primitive::VALUE_TYPE_BOOL)
+    {
+        result = func_builder.CreateUIToFP(result, _ctx.get_double_type(), "convert");
+    }
+
     func_builder.CreateRet(result);
 
     if (fail_block)
@@ -1435,9 +1440,6 @@ bool code_generator::generate_function(
         Value* err_result = nullptr;
         switch (fnb->return_type().primitive())
         {
-            case VALUE_TYPE_BOOL:
-                err_result = _ctx.get_false();
-                break;
             case VALUE_TYPE_SCALAR:
                 err_result = _ctx.get_zero();
                 break;
