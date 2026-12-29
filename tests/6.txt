@@ -1,1 +1,4 @@
+ # Show passing a lambda to a function.
+
+ # get the sum of 5 * i where i is from 0 to 4 inclusive.
  sum(0:4, function(i) i * 5)

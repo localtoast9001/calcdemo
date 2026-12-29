@@ -1,9 +1,14 @@
+# Basic demo of defining functions and calling them.
+
+# Compute the length squared of a vector x and y.
 function lensq(x, y) {
     x * x + y * y
 }
 
+# Compute the length of a vector x and y.
 function len(x, y) {
     sqrt(lensq(x, y))
 }
 
+# Compute the length of the vector which returns 5. 
 len(3, 4)

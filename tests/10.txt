@@ -1,3 +1,5 @@
+# Show a lambda with a capture from the parent function.
+
 function msum(m[]) {
     sum([0, cols(m)-1], function(i) m[0, i])
 }

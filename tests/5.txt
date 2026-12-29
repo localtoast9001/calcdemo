@@ -1,3 +1,6 @@
+# Show a function returning a matrix.
+
+# Get a 2D rotation matrix for angle t in radians.
 function rot2d[] (t) {
     [
         cos(t), -sin(t), 0;
@@ -6,4 +9,5 @@ function rot2d[] (t) {
     ]
 }
 
+# rotate point (5, 5) by 30 degrees.
 rot2d(rad(30)) * [5;5;1]

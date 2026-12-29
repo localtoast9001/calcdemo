@@ -75,9 +75,18 @@ unique_ptr<token> token_reader::inner_read()
 void token_reader::skip_whitespace()
 {
     int ch = _inner.peek();
-    while (ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n')
+    while (ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' || ch == '#')
     {
         _inner.get();
+        if (ch == '#')
+        {
+            ch = _inner.get();
+            while (ch > 0 && ch != '\n')
+            {
+                ch = _inner.get();
+            }
+        }
+
         ch = _inner.peek();
     }
 }

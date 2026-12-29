@@ -1,4 +1,8 @@
+# A more advanced example where delegates and a matrix are in the capture with different scopes.
+
+# Compute the points of a regular polygon of n sides with outer radius r.
 function polygon[](r, n) {
+    # The first row is the x coordinate, and the 2nd row is the y coordinate.
     op = function(dim) {
         if (dim == 0)
             function(t) cos(t)
@@ -6,11 +10,13 @@ function polygon[](r, n) {
             function(t) sin(t)
     };
 
+    # create a 2 by n matrix for the points
     for(2, n, function(i, j) {
-        t = tau * j / n;
-        f = op(i);
-        r * f(t)
+        t = tau * j / n; # get the angle
+        f = op(i); # get the function cos for x and sin for y.
+        r * f(t) # call the function given the angle t and scale by the radius r.
     })
 }
 
+# Get the points for a pentagon with radius 10. Then transpose it to print better.
 polygon(10, 5)^T

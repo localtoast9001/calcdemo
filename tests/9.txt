@@ -1,3 +1,6 @@
+# Show various functions that can be built on top of the reduce function.
+
+# compute the max value of all elements in matrix m.
 function max(m[]) {
     op = function(a, b) {
         if (a > b)
@@ -9,6 +12,7 @@ function max(m[]) {
     reduce(m, op, m[0,0])
 }
 
+# Compute the min value of all elements in matrix m.
 function min(m[]) {
     op = function(a, b) {
         if (a < b)
@@ -20,10 +24,12 @@ function min(m[]) {
     reduce(m, op, m[0,0])
 }
 
+# Compute the sum of all elements in matrix m.
 function msum(m[]) {
     reduce(m, function(a, b) a + b, 0)
 }
 
+# Compute the product of all elements in matrix m.
 function mproduct(m[]) {
     reduce(m, function(a, b) a * b, 1)
 }
@@ -31,4 +37,5 @@ function mproduct(m[]) {
 m1 = [1, 2, 3, 4];
 m2 = -m1;
 
+# show each function run given example input.
 [max(m1), min(m2), msum(m1), mproduct(m2)]

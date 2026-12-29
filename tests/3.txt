@@ -1,6 +1,10 @@
+# Show defining local variables in a function.
+
+# Compute the dot product of 2 vectors, each with one row.
 function dotp(x[], y[]) {
     r = x * y^T;
     r[0, 0]
 }
 
+# Compute the dot product of (1, 2, 3) and (4, 5, 6).
 dotp([1, 2, 3], [4, 5, 6])

@@ -1,10 +1,16 @@
-mm_per_in = 25.4;
+# Show defining global variables and referencing them in functions.
+
+mm_per_in = 25.4; # conversion factor referenced by the functions.
+
+# converts inches to millimeters.
 function in_to_mm(x) {
     x * mm_per_in
 }
 
+# converts millimeters to inches.
 function mm_to_in(x) {
     x / mm_per_in
 }
 
+# subtract 1/8" from 30mm and get the result in mm.
 30 - in_to_mm(1/8)

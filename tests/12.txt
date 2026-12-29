@@ -1,3 +1,5 @@
+# Tests referencing a delegate from a parameter.
+
 function foo(x, y, op(x, y)) {
     op(x, y) * op(-y, x)
 }

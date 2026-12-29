@@ -363,7 +363,7 @@ Various functions and operators can produce errors that stop evaluation. After e
 
 The language is inspired by Matlab and TI graphing calculators from the mid-'90's. Function syntax is similar to Javascript.  
 
-Input text is UTF-8. Whitespace is `\r`, `\n`, ` `, `\t`. Identifiers are sequences of [_A-Za-z][_A-Za-z0-9]*.  
+Input text is UTF-8. Whitespace is `\r`, `\n`, ` `, `\t`. Comments start with `#` and are any character until the end of the line. Identifiers are sequences of [_A-Za-z][_A-Za-z0-9]*.  
 Numbers are 64-bit real numbers expressed as a sequence of `0`-`9` followed by a `.`, an optional sequence of `0`-`9`, and an optional exponent. 
 
 The exponent starts with `e` or `E` then an optional sign `-` or `+`, then one or more digits `0`-`9`.
