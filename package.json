@@ -1,0 +1,36 @@
+{
+  "name": "calcdemo-language",
+  "displayName": "CalcDemo",
+  "description": "Syntax highlighting for CalcDemo calculator programs",
+  "version": "0.1.0",
+  "publisher": "localtoast9001",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "calcdemo",
+        "aliases": [
+          "CalcDemo",
+          "calcdemo"
+        ],
+        "extensions": [
+          ".calc",
+          ".calcdemo"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "calcdemo",
+        "scopeName": "source.calcdemo",
+        "path": "./syntaxes/calcdemo.tmLanguage.json"
+      }
+    ]
+  }
+}

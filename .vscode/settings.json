@@ -1,4 +1,9 @@
 {
+  "files.associations": {
+    "*.calc": "calcdemo",
+    "*.calcdemo": "calcdemo",
+    "tests/*.txt": "calcdemo"
+  },
   "editor.inlineSuggest.enabled": false,
   "github.copilot.nextEditSuggestions.enabled": false,
   "github.copilot.enable": {

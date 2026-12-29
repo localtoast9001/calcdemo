@@ -1,0 +1,105 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "CalcDemo",
+  "scopeName": "source.calcdemo",
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#constants"
+    },
+    {
+      "include": "#functions"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#operators"
+    },
+    {
+      "include": "#assignments"
+    },
+    {
+      "include": "#identifiers"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.number-sign.calcdemo",
+          "match": "#.*$"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.calcdemo",
+          "match": "\\b(if|else)\\b"
+        },
+        {
+          "name": "keyword.declaration.function.calcdemo",
+          "match": "\\bfunction\\b"
+        }
+      ]
+    },
+    "constants": {
+      "patterns": [
+        {
+          "name": "constant.language.calcdemo",
+          "match": "\\b(pi|e|i|tau|phi)\\b"
+        }
+      ]
+    },
+    "functions": {
+      "patterns": [
+        {
+          "name": "support.function.calcdemo",
+          "match": "\\b(sin|cos|tan|sqrt|ln|log|floor|ceil|round|sq|abs|exp|rad|deg|pow|logn|det|rows|cols|sum|product|reduce|any|inv|transpose|id|row|col|zero|augment|vaugment|ref|rref|rswap|multr|mradd|rslice|cslice|rreduce|creduce|filter|foreach|for|where)(?=\\s*\\()"
+        },
+        {
+          "name": "entity.name.function.calcdemo",
+          "match": "\\b[_A-Za-z][_A-Za-z0-9]*(?=\\s*\\()"
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.calcdemo",
+          "match": "(?<![_A-Za-z0-9])(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.calcdemo",
+          "match": "(\\^T|\\^-1|==|!=|<>|<=|>=|\\|\\||&&|[+\\-*\\/\\\\%<>=!^:;=])"
+        }
+      ]
+    },
+    "assignments": {
+      "patterns": [
+        {
+          "name": "variable.other.assignment.calcdemo",
+          "match": "\\b[_A-Za-z][_A-Za-z0-9]*(?=\\s*=)"
+        }
+      ]
+    },
+    "identifiers": {
+      "patterns": [
+        {
+          "name": "variable.other.calcdemo",
+          "match": "\\b[_A-Za-z][_A-Za-z0-9]*\\b"
+        }
+      ]
+    }
+  }
+}

@@ -359,6 +359,15 @@ Functions implemented in C and exposed to the calculator that take function poin
 ## Error Handling
 Various functions and operators can produce errors that stop evaluation. After evaluation of a failable operation or function, the generated code calls `CALC_failed()` and jumps to a generated error block.  
 
+# VS Code Syntax Highlighting
+
+The repository includes a VS Code extension that provides syntax highlighting for
+`.calc` and `.calcdemo` files. The workspace also associates files in `tests/*.txt`
+with CalcDemo syntax.
+
+To try the highlighter, open this repository in VS Code and press `F5`, or select
+**Run CalcDemo Extension** in the Run and Debug view.
+
 # Syntax Reference
 
 The language is inspired by Matlab and TI graphing calculators from the mid-'90's. Function syntax is similar to Javascript.  
