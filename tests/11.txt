@@ -1,0 +1,16 @@
+function polygon[](r, n) {
+    op = function(dim) {
+        if (dim == 0)
+            function(t) cos(t)
+        else
+            function(t) sin(t)
+    };
+
+    for(2, n, function(i, j) {
+        t = tau * j / n;
+        f = op(i);
+        r * f(t)
+    })
+}
+
+polygon(10, 5)^T

@@ -178,6 +178,35 @@ void syntax_analyzer::visit_call(call_expression& expr)
         return;
     }
 
+    auto resolved_sym = sym;
+    if (&_scope != owning_scope &&
+        sym->type() != SYMBOL_TYPE_EXTERN &&
+        sym->type() != SYMBOL_TYPE_GLOBAL)
+    {
+        auto s = &_scope;
+        while (s != owning_scope && s)
+        {
+            auto fnb = s->function();
+            symbol_info capture_sym(
+                sym->name(),
+                SYMBOL_TYPE_CAPTURE_MEMBER,
+                sym->data_type(), 
+                fnb->captures().size());
+            if (!s->define(sym->name(), capture_sym))
+            {
+                _log(expr.start().location(), "internal error: defining capture member " + sym->name());
+                _has_errors = true;
+                return;
+            }
+
+            fnb->add_capture(capture_sym);
+            fnb->delegate_invoke(true);
+            s = const_cast<scope*>(s->parent());
+        }
+
+        resolved_sym = _scope.find(sym->name(), owning_scope);
+    }
+
     auto expr_args = expr.args();
 
     auto& fn_type = sym->data_type().fn_type();
@@ -217,7 +246,7 @@ void syntax_analyzer::visit_call(call_expression& expr)
     }
 
     expr.result_type(fn_type.return_type());
-    expr.sym_ref(*sym);
+    expr.sym_ref(*resolved_sym);
     bool call_can_fail = true;
     if (sym->data_type() == VALUE_TYPE_PURE_FUNCTION)
     {

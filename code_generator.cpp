@@ -218,18 +218,41 @@ void code_generator::visit_call(call_expression& expr)
     else
     {
         // delegate dispatch.
-        auto ptr = sym.type() == SYMBOL_TYPE_LOCAL ?
-            _ctx.find_named_value(sym.name()) :
-            _ctx.mod().getGlobalVariable(sym.name(), true);
-        if (!ptr)
+        Value* ptr = nullptr;
+        Value* delegate_obj_ptr = nullptr;
+        auto ptr_type = PointerType::get(_ctx.context(), 0);
+        switch(sym.type())
+        {
+            case SYMBOL_TYPE_PARAM:
+                delegate_obj_ptr = _ctx.find_named_value(sym.name());
+                break;
+            case SYMBOL_TYPE_LOCAL:
+                ptr = _ctx.find_named_value(sym.name());
+                trace_ptr(ptr);
+                delegate_obj_ptr = _ctx.builder().CreateLoad(ptr_type, ptr, "delegateobj");
+                break;
+            case SYMBOL_TYPE_GLOBAL:
+                ptr = _ctx.mod().getGlobalVariable(sym.name(), true);
+                trace_ptr(ptr);
+                delegate_obj_ptr = _ctx.builder().CreateLoad(ptr_type, ptr, "delegateobj");
+                break;
+            case SYMBOL_TYPE_CAPTURE_MEMBER:
+            {
+                auto cur_fn = _ctx.builder().GetInsertBlock()->getParent();
+                ptr = delegate_ref_delegate(cur_fn->getArg(0), sym.capture_index());
+                trace_ptr(ptr);
+                delegate_obj_ptr = _ctx.builder().CreateLoad(ptr_type, ptr, "delegateobj");
+            } break;
+            default:
+                break;
+        }
+
+        if (!delegate_obj_ptr)
         {
             _ctx.LOG_INTERNAL_ERROR(expr.start().location());
             return;
         }
 
-        trace_ptr(ptr);
-        auto ptr_type = PointerType::get(_ctx.context(), 0);
-        auto delegate_obj_ptr = _ctx.builder().CreateLoad(ptr_type, ptr, "delegateobj");
         trace_ptr(delegate_obj_ptr);
         auto vtbl_ptr = _ctx.builder().CreateLoad(ptr_type, delegate_obj_ptr, "vtbl");
         trace_ptr(vtbl_ptr);
@@ -1007,6 +1030,8 @@ Function* code_generator::generate_delegate_new(
             default:
                 return nullptr; // internal error.
         }
+
+        arg_index++;
     }
 
     // return the new object from the function.
@@ -1295,8 +1320,7 @@ void code_generator::free_delegate(Value* d)
         fn,
         {
             d,
-        },
-        "delfree");
+        });
 }
 
 llvm::Value* code_generator::copy_delegate(llvm::Value* d)
@@ -1307,7 +1331,7 @@ llvm::Value* code_generator::copy_delegate(llvm::Value* d)
         {
             d,
         },
-        "delfree");
+        "delcopy");
 }
 
 Value* code_generator::delegate_ref_scalar(Value* d, size_t index)
@@ -1453,6 +1477,8 @@ bool code_generator::generate_function(
     
     return true;
 }
+
+/* #define TRACE_PTR 1 */
 
 void code_generator::trace_ptr(Value* ptr)
 {
