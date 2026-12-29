@@ -8,6 +8,7 @@
 #define __CALC_RUNTIME_H__
 
 #include <stdint.h>
+#include <stddef.h>
 
 #ifdef _WIN32
 #define DLLEXPORT __declspec(dllexport)
@@ -25,13 +26,40 @@ typedef struct __matrix
     double data[0];
 } MATRIX;
 
+struct __delegate;
+
+typedef union __variant
+{
+    double s;
+    MATRIX* m;
+    struct __delegate* d;
+} VARIANT;
+
+typedef double (*SCALAR_INVOKE)(struct __delegate* d, ...);
+typedef MATRIX* (*MATRIX_INVOKE)(struct __delegate* d, ...);
+typedef struct __delegate* (*DELEGATE_INVOKE)(struct __delegate* d, ...);
+
+typedef union __variant_invoke
+{
+    SCALAR_INVOKE s;
+    MATRIX_INVOKE m;
+    DELEGATE_INVOKE d;
+} VARIANT_INVOKE;
+
+typedef struct __delegate_vtbl
+{
+    void (*dtor)(struct __delegate* d);
+    VARIANT_INVOKE invoke;
+} DELEGATE_VTBL;
+
 /**
  * A Function reference with captured context.
  */
 typedef struct __delegate
 {
-    void* (*fn)();
-    void* context;
+    DELEGATE_VTBL* vtbl;
+    size_t ref;
+    VARIANT fields[0];
 } DELEGATE;
 
 #ifdef __cplusplus
@@ -44,6 +72,9 @@ extern "C"
     DLLEXPORT void CALC_fail(const char* message);
     DLLEXPORT void CALC_clear_failure();
     DLLEXPORT const char* CALC_get_failure();
+
+    // Debugging support.
+    DLLEXPORT void TRACE_ptr(void *p);
 
     // Supplemental scalar functions not available in the C runtime.
 
@@ -88,6 +119,26 @@ extern "C"
     DLLEXPORT MATRIX* MATRIX_multr(MATRIX* m, double r, double x);
     DLLEXPORT MATRIX* MATRIX_mradd(MATRIX* m, double x, double r1, double r2);
 
+    // Delegate functions used by the generated code.
+    DLLEXPORT DELEGATE* DELEGATE_alloc(DELEGATE_VTBL* vtbl, size_t field_count);
+    DLLEXPORT DELEGATE* DELEGATE_copy(DELEGATE* d);
+    DLLEXPORT void DELEGATE_free(DELEGATE* d);
+    DLLEXPORT double* DELEGATE_ref_scalar(DELEGATE* d, size_t index);
+    DLLEXPORT MATRIX** DELEGATE_ref_matrix(DELEGATE* d, size_t index);
+    DLLEXPORT DELEGATE** DELEGATE_ref_delegate(DELEGATE* d, size_t index);
+
+    // Series functions.
+    DLLEXPORT double sum(MATRIX* range, DELEGATE* func);
+    DLLEXPORT double product(MATRIX* range, DELEGATE* func);
+
+    // Functional programming primitives.
+    DLLEXPORT double reduce(MATRIX* m, DELEGATE* f, double def);
+    DLLEXPORT MATRIX* rreduce(MATRIX* m, DELEGATE* f, MATRIX* def);
+    DLLEXPORT MATRIX* creduce(MATRIX* m, DELEGATE* f, MATRIX* def);
+    DLLEXPORT double any(MATRIX* m, DELEGATE* f);
+    DLLEXPORT MATRIX* filter(MATRIX* m, DELEGATE* f);
+    DLLEXPORT MATRIX* foreach(MATRIX* m, DELEGATE* f);
+    DLLEXPORT MATRIX* _for(double r, double c, DELEGATE* f);
 
 #ifdef __cplusplus
 } // extern "C"

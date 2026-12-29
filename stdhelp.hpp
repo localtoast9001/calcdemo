@@ -115,6 +115,11 @@ namespace stdhelp
             return iterator(_source.end());
         }
 
+        constexpr size_t size() const
+        {
+            return _source.size();
+        }
+
     private:
         L& _source;
     };
@@ -193,6 +198,11 @@ namespace stdhelp
         iterator end()
         {
             return iterator(_source.cend());
+        }
+
+        constexpr size_t size() const
+        {
+            return _source.size();
         }
 
     private:

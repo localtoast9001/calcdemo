@@ -120,16 +120,109 @@ namespace calc
         keyword_value _keyword;
     };
 
-    /**
-     * Indicates the data type of values that are supported by calc expressions.
-     */
-    enum value_type
+    enum value_type_primitive
     {
         VALUE_TYPE_NONE = 0,
         VALUE_TYPE_SCALAR,
         VALUE_TYPE_MATRIX,
         VALUE_TYPE_DELEGATE,
         VALUE_TYPE_BOOL,
+        VALUE_TYPE_PURE_FUNCTION,
+    };
+
+    class function_type;
+
+    /**
+     * Indicates the data type of values that are supported by calc expressions.
+     */
+    class value_type
+    {
+    public:
+        value_type()
+        : _primitive(VALUE_TYPE_NONE)
+        {
+        }
+    
+        value_type(const value_type& copy)
+        : _primitive(copy._primitive), _fn_type()
+        {
+            if (copy._fn_type)
+            {
+                _fn_type = std::make_unique<function_type>(*copy._fn_type);
+            }
+        }
+
+        value_type(value_type&& move)
+        : _primitive(move._primitive), _fn_type(std::move(move._fn_type))
+        {
+        }
+
+        value_type(value_type_primitive p)
+        : _primitive(p), _fn_type()
+        {
+        }
+
+        value_type(const function_type& fn, bool pure = false)
+        : _primitive(pure ? VALUE_TYPE_PURE_FUNCTION : VALUE_TYPE_DELEGATE), _fn_type(std::make_unique<function_type>(fn))
+        {
+        }
+
+        ~value_type() = default;
+
+        value_type& operator=(const value_type& copy)
+        {
+            _primitive = copy._primitive;
+            _fn_type.reset();
+            if (copy._fn_type)
+            {
+                _fn_type = std::make_unique<function_type>(*copy._fn_type);
+            }
+
+            return *this;
+        }
+
+        value_type& operator=(value_type&& move)
+        {
+            _primitive = move._primitive;
+            _fn_type = std::move(move._fn_type);
+            return *this;
+        }
+
+        value_type_primitive primitive() const
+        {
+            return _primitive;
+        }
+
+        const function_type& fn_type() const
+        {
+            return *_fn_type;
+        }
+
+        bool operator==(const value_type& other) const;
+
+        bool operator!=(const value_type& other) const
+        {
+            return !(*this == other);
+        }
+
+        bool operator==(value_type_primitive other) const
+        {
+            return _primitive == other && other != VALUE_TYPE_DELEGATE;
+        }
+
+        bool operator!=(value_type_primitive other) const
+        {
+            return !(*this == other);
+        }
+
+        operator value_type_primitive() const
+        {
+            return _primitive;
+        }
+
+    private:
+        value_type_primitive _primitive;
+        std::unique_ptr<class function_type> _fn_type;
     };
 
     /**
@@ -138,7 +231,9 @@ namespace calc
     class function_type
     {
     public:
-        function_type(value_type return_type, const std::vector<value_type>& arg_types)
+        function_type(
+            const value_type& return_type, 
+            const std::vector<value_type>& arg_types)
         : _return_type(return_type), _arg_types(arg_types)
         {
         }
@@ -155,7 +250,8 @@ namespace calc
 
         ~function_type() = default;
 
-        value_type return_type() const
+
+        const value_type& return_type() const
         {
             return _return_type;
         }
@@ -177,6 +273,36 @@ namespace calc
             _return_type = move._return_type;
             _arg_types = std::move(move._arg_types);
             return *this;
+        }
+
+        bool operator==(const function_type& other) const
+        {
+            if (_return_type != other._return_type)
+            {
+                return false;
+            }
+
+            if (_arg_types.size() != other._arg_types.size())
+            {
+                return false;
+            }
+
+            for (size_t i = 0; i < _arg_types.size(); i++)
+            {
+                auto& lv = _arg_types[i];
+                auto& rv = other._arg_types[i];
+                if (lv != rv)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        bool operator !=(const function_type& other) const
+        {
+            return !(*this == other);
         }
 
     private:
@@ -203,12 +329,28 @@ namespace calc
         {
         }
 
+        function_info(
+            const std::string& name, 
+            const function_type& signature, 
+            const std::string& extern_symbol,
+            const std::map<std::string, value_type>& captures,
+            bool can_fail = false)
+        : 
+            _name(name),
+            _signature(signature), 
+            _extern_symbol(extern_symbol), 
+            _captures(captures),
+            _can_fail(can_fail)
+        {
+        }
+
         function_info(const function_info& copy)
         :
             _name(copy._name),
             _signature(copy._signature),
             _extern_symbol(copy._extern_symbol),
-            _can_fail(copy._can_fail)
+            _can_fail(copy._can_fail),
+            _captures(copy._captures)
         {
         }
 
@@ -219,6 +361,7 @@ namespace calc
             _name = copy._name;
             _signature = copy._signature;
             _extern_symbol = copy._extern_symbol;
+            _captures = copy._captures;
             return *this;
         }
 
@@ -242,11 +385,287 @@ namespace calc
             return _can_fail;
         }
 
+        const std::map<std::string, value_type>& captures() const
+        {
+            return _captures;
+        }
+
     private:
         std::string _name;
         function_type _signature;
         std::string _extern_symbol;
         bool _can_fail;
+        std::map<std::string, value_type> _captures;
+    };
+
+    enum symbol_type
+    {
+        SYMBOL_TYPE_NONE = 0,
+        SYMBOL_TYPE_CONSTANT,
+        SYMBOL_TYPE_EXTERN,
+        SYMBOL_TYPE_GLOBAL,
+        SYMBOL_TYPE_LOCAL,
+        SYMBOL_TYPE_CAPTURE_MEMBER,
+        SYMBOL_TYPE_PARAM,
+    };
+
+    /**
+     * Information about a symbol created in the syntax analysis phase.
+     */
+    class symbol_info
+    {
+    public:
+        symbol_info()
+        : _name(), _type(SYMBOL_TYPE_NONE), _data_type(VALUE_TYPE_NONE), _capture_index(0)
+        {
+        }
+
+        symbol_info(
+            const std::string& name,
+            symbol_type sym_type,
+            const value_type& data_type,
+            size_t capture_index = 0)
+        : _name(name), _type(sym_type), _data_type(data_type), _capture_index(capture_index)
+        {
+        }
+
+        symbol_info(const symbol_info& copy);
+        symbol_info(symbol_info&& move);
+
+        ~symbol_info() = default;
+
+        const std::string& name() const { return _name; }
+        constexpr symbol_type type() const { return _type; }
+        const value_type& data_type() const { return _data_type; }
+        constexpr size_t capture_index() const { return _capture_index; }
+
+        symbol_info& operator=(const symbol_info& copy);
+        symbol_info& operator=(symbol_info&& move);
+    private:
+        std::string _name;
+        symbol_type _type;
+        value_type _data_type;
+        size_t _capture_index; // for symbols that are captures, this is the index into the capture struct.
+    };
+
+    /**
+     * Keeps track of function information as it is built up from syntax analysis and later
+     * referenced by code generation.
+     */
+    class function_builder
+    {
+    public:
+        function_builder();
+        ~function_builder() = default;
+
+        const std::string& full_name() const
+        {
+            return _full_name;
+        }
+
+        void full_name(const std::string& v)
+        {
+            _full_name = v;
+        }
+
+        const std::vector<symbol_info>& params() const
+        {
+            return _parameters;
+        }
+
+        void add_param(const symbol_info& p)
+        {
+            _parameters.push_back(p);
+        }
+
+        const value_type& return_type() const
+        {
+            return _return_type;
+        }
+
+        void return_type(const value_type& v)
+        {
+            _return_type = v;
+        }
+
+        constexpr bool can_fail() const
+        {
+            return _can_fail;
+        }
+
+        void can_fail(bool v)
+        {
+            _can_fail = v;
+        }
+
+        constexpr bool delegate_invoke() const
+        {
+            return _delegate_invoke;
+        }
+
+        void delegate_invoke(bool v)
+        {
+            _delegate_invoke = v;
+        }
+
+        const std::vector<symbol_info>& local_vars() const
+        {
+            return _local_vars;
+        }
+
+        void add_local(const symbol_info& v)
+        {
+            _local_vars.push_back(v);
+        }
+
+        const std::vector<symbol_info>& captures() const
+        {
+            return _captures;
+        }
+
+        const std::vector<symbol_info>& capture_sources() const
+        {
+            return _capture_sources;
+        }
+
+        void add_capture(const symbol_info& v)
+        {
+            _captures.push_back(v);
+        }
+
+        void add_capture_source(const symbol_info& v)
+        {
+            _capture_sources.push_back(v);
+        }
+
+        function_info to_info() const;
+
+    private:
+        std::string _full_name;
+        std::vector<symbol_info> _parameters;
+        std::vector<symbol_info> _local_vars;
+        std::vector<symbol_info> _captures;
+        std::vector<symbol_info> _capture_sources;
+        value_type _return_type;
+        bool _can_fail;
+        bool _delegate_invoke;
+    };
+
+    class module_builder
+    {
+    public:
+        module_builder() = default;
+        ~module_builder() = default;
+
+        const std::vector<symbol_info>& global_vars() const
+        {
+            return _global_vars;
+        }
+
+        void add_global(const symbol_info& sym)
+        {
+            _global_vars.push_back(sym);
+        }
+
+        stdhelp::const_enumerable<function_builder, std::unique_ptr<function_builder>, std::vector<std::unique_ptr<function_builder>>> functions() const
+        {
+            return _functions;
+        }
+
+        function_builder* create_function()
+        {
+            _functions.push_back(std::make_unique<function_builder>());
+            return _functions.back().get();
+        }
+
+    private:
+        std::vector<symbol_info> _global_vars;
+        std::vector<std::unique_ptr<function_builder>> _functions;
+    };
+
+    /**
+     * Registration of external functions.
+     */
+    class library
+    {
+    public:
+        const std::map<std::string, std::unique_ptr<function_info>>& functions() const
+        {
+            return _functions;
+        }
+
+        const function_info* find(const std::string& name) const;
+
+        bool find(const std::string& name, double& value) const;
+
+        void init();
+
+        const std::map<std::string, double>& constants() const
+        {
+            return _constants;
+        }
+
+    private:
+        std::map<std::string, std::unique_ptr<function_info>> _functions;
+        std::map<std::string, double> _constants;
+    };
+
+    /**
+     * Scope used for symbol resolution and function generation.
+     */
+    class scope
+    {
+    public:
+        scope(module_builder& module)
+        : _module(module), _parent(nullptr), _current_function(nullptr), _lib(nullptr)
+        {
+        }
+
+        scope(scope& parent)
+        : _module(parent._module), _parent(&parent), _current_function(nullptr), _lib(parent._lib)
+        {
+        }
+
+        ~scope() = default;
+
+        void init(const library& lib);
+
+        const symbol_info* find(const std::string& name, const scope*& owning_scope) const;
+
+        bool define(const std::string& name, const symbol_info& sym);
+
+        scope* start_child_scope(
+            function_builder* fn = nullptr);
+
+        const scope* parent() const { return _parent; }
+
+        function_builder* function()
+        {
+            return _current_function;
+        }
+
+        module_builder& module()
+        {
+            return _module;
+        }
+
+        const std::string& name_qualifier() const
+        {
+            return _name_qualifier;
+        }
+
+        const library* lib() const { return _lib; }
+
+        bool find_function(const symbol_info& sym, const function_builder*& fnb, const function_info*& finfo) const;
+
+    private:
+        scope* _parent;
+        module_builder& _module;
+        function_builder* _current_function;
+        std::string _name_qualifier;
+        std::list<std::unique_ptr<scope>> _child_scopes;
+        std::map<std::string, symbol_info> _symbols;
+        const library* _lib;
     };
 
     /**
@@ -296,7 +715,7 @@ namespace calc
     };
 
     /**
-     * Abstract base class for expressions in the parse tree.
+     * @brief Abstract base class for expressions in the parse tree.
      */
     class expression : public parse_node
     {
@@ -306,14 +725,38 @@ namespace calc
         virtual expression_type type() const = 0;
         virtual void accept(expression_visitor& v) = 0;
 
-        inline value_type result_type() const
+        /**
+         * @brief Gets the type of the result of the expression. This is used by the code generator.
+         */
+        constexpr const value_type& result_type() const
         {
             return _result_type;
         }
 
-        inline void result_type(value_type v)
+        /**
+         * @brief Sets the type of the result of the expression. This is done by the syntax analyzer.
+         */
+        inline void result_type(const value_type& v)
         {
             _result_type = v;
+        }
+
+        /**
+         * @brief Gets whether the expression can fail and code is needed to jump out to an error handling block.
+         * This is used by the code generator.
+         */
+        constexpr bool can_fail() const
+        {
+            return _can_fail;
+        }
+
+        /**
+         * @brief Sets whether the expression can fail and code is needed to jump out to an error handling block.
+         * This is set by the syntax analyzer.
+         */
+        void can_fail(bool v)
+        {
+            _can_fail = v;
         }
 
     protected:
@@ -321,6 +764,7 @@ namespace calc
 
     private:
         value_type _result_type;
+        bool _can_fail;
     };
 
     /**
@@ -353,6 +797,7 @@ namespace calc
     enum statement_type
     {
         STATEMENT_ASSIGN = 0,
+        STATEMENT_FUNCTION,
     };
 
     class statement_visitor;
@@ -368,11 +813,32 @@ namespace calc
         virtual statement_type type() const = 0;
         virtual void accept(statement_visitor& v) = 0;
 
+        /**
+         * @brief Gets whether the statement evaluation can fail and the code needs to jump to an error handling block.
+         * This is used by the code generator.
+         */
+        constexpr bool can_fail() const
+        {
+            return _can_fail;
+        }
+
+        /**
+         * @brief Sets whether the statement can generate and error and the code needs to jump to an error handling block.
+         * This is set by the syntax analyzer.
+         */
+        void can_fail(bool v)
+        {
+            _can_fail = v;
+        }
+
     protected:
         statement(const token& start)
-        : parse_node(start)
+        : parse_node(start), _can_fail(false)
         {
         }
+
+    private:
+        bool _can_fail;
     };
 
     /**
@@ -409,9 +875,77 @@ namespace calc
             return _value.get();
         }
 
+        void symbol(const symbol_info& sym)
+        {
+            _symbol = sym;
+        }
+
+        const symbol_info& symbol() const
+        {
+            return _symbol;
+        }
+
     private:
         std::string _var_name;
         std::unique_ptr<expression> _value;
+        symbol_info _symbol;
+    };
+
+    class param_list;
+
+    /**
+     * @brief A statement that declares a function. This is the only way to do recursive functions.
+     */
+    class function_statement : public statement
+    {
+    public:
+        function_statement(
+            const token& start,
+            const std::string& name,
+            std::unique_ptr<param_list>&& params,
+            std::unique_ptr<expression>&& body,
+            std::list<std::unique_ptr<param_list>>&& function_return_qualifiers,
+            bool has_matrix_return_qualifier)
+        :
+            statement(start),
+            _name(name),
+            _params(std::move(params)), 
+            _body(std::move(body)),
+            _function_return_qualifiers(std::move(function_return_qualifiers)),
+            _has_matrix_return_qualifier(has_matrix_return_qualifier)
+        {
+        }
+
+        virtual ~function_statement() = default;
+
+        const std::string& name() const { return _name; }
+        const param_list& params() const { return *_params.get(); }
+        param_list& params() { return *_params.get(); }
+        const expression* body() const { return _body.get(); }
+        expression* body() { return _body.get(); }
+        bool has_matrix_return_qualifier() const { return _has_matrix_return_qualifier; }
+        stdhelp::const_enumerable<param_list> function_return_qualifiers() const { return _function_return_qualifiers; }
+
+        virtual statement_type type() const override;
+        virtual void accept(statement_visitor& v) override;
+
+        const function_builder* symbol()
+        {
+            return _symbol;
+        }
+
+        void symbol(const function_builder* sym)
+        {
+            _symbol = sym;
+        }
+
+    private:
+        std::string _name;
+        std::unique_ptr<param_list> _params;
+        std::unique_ptr<expression> _body;
+        std::list<std::unique_ptr<param_list>> _function_return_qualifiers;
+        bool _has_matrix_return_qualifier;
+        const function_builder* _symbol;
     };
 
     /**
@@ -428,6 +962,7 @@ namespace calc
         }
 
         virtual void visit_assign(assign_statement& s) = 0;
+        virtual void visit_function(function_statement& s) = 0;
     };
 
     /**
@@ -462,9 +997,20 @@ namespace calc
             return _statements;
         }
 
+        constexpr bool can_fail() const
+        {
+            return _can_fail;
+        }
+
+        void can_fail(bool v)
+        {
+            _can_fail = v;
+        }
+
     private:
         std::list<std::unique_ptr<statement>> _statements;
         std::unique_ptr<expression> _final;
+        bool _can_fail;
     };
 
     /**
@@ -597,6 +1143,12 @@ namespace calc
             return _function_qualifiers;
         }
 
+        value_type to_value_type() const;
+
+        static value_type to_value_type(
+            bool has_matrix_qualifier,
+            stdhelp::const_enumerable<param_list> fn_qualifiers);
+
     private:
         std::string _name;
         bool _has_matrix_qualifier;
@@ -627,6 +1179,8 @@ namespace calc
         {
             return _params;
         }
+
+        std::vector<value_type> to_value_types() const;
     
     private:
         std::list<std::unique_ptr<param_decl>> _params;
@@ -642,7 +1196,7 @@ namespace calc
             const token& start,
             std::unique_ptr<param_list>&& params,
             std::unique_ptr<expression>&& body)
-        : expression(start), _params(std::move(params)), _body(std::move(body))
+        : expression(start), _params(std::move(params)), _body(std::move(body)), _fnb(nullptr)
         {
         }
 
@@ -671,9 +1225,20 @@ namespace calc
             return _body.get();
         }
 
+        function_builder* fnb()
+        {
+            return _fnb;
+        }
+
+        void fnb(function_builder* v)
+        {
+            _fnb = v;
+        }
+
     private:
         std::unique_ptr<param_list> _params;
         std::unique_ptr<expression> _body;
+        function_builder* _fnb;
     };
 
     enum add_operator
@@ -940,18 +1505,34 @@ namespace calc
 
         const function_info* info() const
         {
-            return _info;
+            return _info.get();
         }
 
         void info(const function_info* info)
         {
-            _info = info;
+            if (!info)
+            {
+                _info.reset();
+            }
+
+            _info = std::make_unique<function_info>(*info);
+        }
+
+        const symbol_info& sym_ref() const
+        {
+            return _sym_ref;
+        }
+
+        void sym_ref(const symbol_info& sym)
+        {
+            _sym_ref = sym;
         }
 
     private:
         std::string _function_name;
         std::list<std::unique_ptr<expression>> _args;
-        const function_info* _info;
+        std::unique_ptr<function_info> _info;
+        symbol_info _sym_ref;
     };
 
     /**
@@ -1033,6 +1614,18 @@ namespace calc
         {
             return start().text();
         }
+
+        const symbol_info& sym_ref() const
+        {
+            return _sym_ref;
+        }
+
+        void sym_ref(const symbol_info& v)
+        {
+            _sym_ref = v;
+        }
+    private:
+        symbol_info _sym_ref;
     };
 
     /**
@@ -1318,34 +1911,13 @@ namespace calc
     };
 
     /**
-     * Registration of functions
-     */
-    class library
-    {
-    public:
-        const std::map<std::string, std::unique_ptr<function_info>>& functions() const
-        {
-            return _functions;
-        }
-
-        const function_info* find(const std::string& name) const;
-
-        bool find(const std::string& name, double& value) const;
-
-        void init();
-
-    private:
-        std::map<std::string, std::unique_ptr<function_info>> _functions;
-    };
-
-    /**
      * Analyzes the results of the parser for errors before code generation.
      */
     class syntax_analyzer : public expression_visitor
     {
     public:
-        syntax_analyzer(logger log, library& lib)
-        : _log(log), _has_errors(false), _lib(lib)
+        syntax_analyzer(logger log, scope& scope)
+        : _log(log), _has_errors(false), _scope(scope)
         {
         }
 
@@ -1355,6 +1927,8 @@ namespace calc
         {
             return _has_errors;
         }
+
+        void visit_block_body(block_body& program);
 
         virtual void visit_or(or_expression& expr) override;
         virtual void visit_and(and_expression& expr) override;
@@ -1376,9 +1950,28 @@ namespace calc
         virtual void visit_block(block_expression& expr) override;
 
     private:
+        class statement_analyzer : public statement_visitor
+        {
+        public:
+            statement_analyzer(logger log, scope& scope)
+            : _log(log), _scope(scope), _has_errors(false)
+            {
+            }
+
+            virtual void visit_assign(assign_statement& s) override;
+            virtual void visit_function(function_statement& s) override;
+
+            bool has_error() const { return _has_errors; }
+
+        private:
+            logger _log;
+            bool _has_errors;
+            scope& _scope;
+        };
+
         logger _log;
         bool _has_errors;
-        library& _lib;
+        scope& _scope;
 
         void visit_logical_operator(binary_expression& expr);
     };

@@ -33,6 +33,23 @@ Debug; set `CMAKE_BUILD_TYPE` to select another build type.
 
 > **Platform requirement:** This project requires LLVM 21 development files (`llvm-21-dev`) and Ubuntu 26.04 LTS or a compatible distribution with LLVM 21 packages. LLVM 18 and the unversioned `llvm-dev` package on Ubuntu 24.04 do not provide the required API/layout.
 
+## Debugging LLVM
+
+In VS Code, select **Debug calcdemo with LLVM** and start debugging. The
+configuration builds the Clang preset and uses GDB and Ubuntu's debuginfod
+server to find matching library symbols. It sends requested build IDs and
+source paths to that server; symbol downloads are cached. The C/C++ and CMake
+Tools extensions are required. If the symbol download fails, install the
+matching `libllvm21-dbgsym` package from Ubuntu's debug-symbol repository.
+
+For Ubuntu's LLVM 21 package, the launch configuration also maps LLVM source to
+`~/.cache/calcdemo/llvm-source/llvm`. Place the `llvm` directory from the
+matching, patched Ubuntu source package there. For example, with source
+repositories enabled, `apt source llvm-toolchain-21` downloads and unpacks the
+package; make sure its version matches `dpkg-query -W libllvm21`. Other LLVM
+builds may need a different source mapping. Distribution LLVM builds are
+optimized, so some variables and stepping behavior may be unavailable.
+
 # Usage
 Launch the main executable with no arguments. The console app is interactive. Enter an expression to calculate on a line and hit _enter_. It will parse, generate LLVM IR, JIT, and evaluate the expression using exported functions. Exit the app by typing `q` and hitting _enter_.  
 
@@ -190,7 +207,7 @@ A program is a series of assignment statements followed by a single expression. 
 Block expressions, enclosed in `{` `}` can further be used to organize the program by allowing local variables to be defined within that scope.  
 
 ## Functions
-Functions are declared using expressions starting with the `function` keyword followed by a parameter list, a comma-delimited list of identifiers for parameter names. Scalar parameters are unqualified names. Matrix parameters are followed by `[]`. Function parameters are qualified with a parameter list followed by an optional `[]` if that function is expected to return a matrix instead of a scalar value. Functions of functions can be specified as a series of parameter lists. Only when function types appear in a parameter list does the return type of the function need to be specified; otherwise, it is implied by the body of the expression and its arguments given.    
+Functions are declared using expressions starting with the `function` keyword followed by a parameter list, a comma-delimited list of identifiers for parameter names. Scalar parameters are unqualified names. Matrix parameters are followed by `[]`. Function parameters are qualified with a parameter list followed by an optional `[]` if that function is expected to return a matrix instead of a scalar value. Functions of functions can be specified as a series of parameter lists. Only when function types appear in a parameter list does the return type of the function need to be specified; otherwise, it is implied by the body of the expression and its arguments given.  
 
 _Example_ - A function foo returning a scalar value with two scalar parameters:  
     `foo = function (x, y) x * x + y * y;`  
@@ -203,7 +220,7 @@ _Example_ - A function that takes a function of a function as a parameter.
 > foo = function (f(x)()) {
 >     g = f();
 >     [ g(1), g(2), g(3) ] 
-> }
+> };
 > ```  
 
 The body of a function is either a single expression or a block expression used to define local variables within the function. The body of a function is its own scope for variable name resolution. Functions have variables in scope that are declared before the function. Attempts to redefine these will create a new variable within the function scope.  
@@ -217,17 +234,44 @@ _Example_ - Referencing a variable outside the function:
 > = 2.54  
 > ```
 
-_Example_ - Recusive function call:  
+Functions can also be defined using a function statement, similar to Javascript. This is the only way a function can reference itself to do recursion. The function body must be a block expression.  
+
+_Example_ - Recursive function call:  
 > ```
-> fib = function (n) {  
+> funcion fib (n) {  
 >     if (n == 0)   
 >         0  
 >     else if (n == 1)  
 >         1  
 >     else  
 >         fib(n - 2) + fib(n - 1)  
-> }  
+> }
 > ```  
+
+Function statements must also be qualified to declare the return type following the function name before the parameter list. This is similar to how parameters are decorated.  
+
+_Example_ - A function returning a matrix:  
+> ```
+> function rot2d[] (t) {
+>     [
+>         cos(t), -sin(t), 0;
+>         sin(t), cos(t), 0;
+>         0, 0, 1
+>     ]
+> }
+> ```
+
+_Example_ - A function that returns a function:  
+> ```
+> function trig(x) (op) {
+>     if (op == 0)
+>         cos
+>     else if (op == 1)
+>         sin
+>     else
+>         tan
+> }
+> ```
 
 ## Lambdas
 Functions passed as parameters can be either declared or anonymous. Syntax is equivalent in the following examples:
@@ -267,15 +311,15 @@ Logic operators only support scalar values.
 ### If Expression
 The if expression is used to branch to true (then) and false (else) paths based on a condition. The true path is taken if the condition is a non-zero scalar; otherwise, the else path is evaluated.
 
-Example: A function for absolute value. 
-```
-abs = function(x) {
-    if (x < 0)
-        -x
-    else
-        x
-}
-```
+_Example:_ A function for absolute value.  
+> ```
+> abs = function(x) {
+>     if (x < 0)
+>         -x
+>     else
+>         x
+> }
+> ```
 
 ### Short-Cicuiting
 Boolean logic operators support short-circuiting which means only the minimum left terms are evaluated to satisfy the operator.  This allows the program to avoid evaluating terms that could lead to a runtime error, like indexing out of bounds or dividing by zero.  
@@ -283,10 +327,11 @@ Boolean logic operators support short-circuiting which means only the minimum le
 The expression `a || b` is equivalent to `if (a) 1.0 else b`.  
 Similarly `a && b` is equivalent to `if (a) b else 0.0`.  
 
-Example: Avoid dividing by zero - 
-```
-w != 0 && m[0, 0] / w != 0
-```
+_Example:_ Avoid dividing by zero -  
+> ```
+> w != 0 && m[0, 0] / w != 0
+> ```
+
 # Runtime
 The calculator runs on functions implemented in C and dynamically exported to the LLVM JIT code generated from the program. Some runtime functions are not exposed directly.  
 Functions returning scalar values use the LLVM's convention for returning double real values from functions and passing that type by copy as an argument value.  
@@ -296,7 +341,18 @@ The MATRIX_alloc function is used to allocate a matrix and MATRIX_free is used t
 
 Functions are either pure or have captures. The syntax analysis pass determines this. Pure functions use the equivalent C declaraion and ABI for calling them. This allows the calculator to use functions like sin and cos from the C library.  
 Functions with only captures at the outermost scope are modelled normally, because the captured variables are modelled as global variables.  
-If a function references a stack-based variable, i.e. a local variable in any of its parents' function scope, the code generator creates a structure with references to all the captures the function needs, then generates a function where the 1st argument is a reference to that structure. The variable representing the function is a DELEGATE structure which includes a pointer to the generated function followed by a pointer to the captures record.   
+If a function references a stack-based variable, i.e. a local variable in any of its parents' function scope, the code generator creates a structure with copies of all the captures the function needs, then generates a function where the 1st argument is a reference to that structure. The variable representing the function is a pointer to a DELEGATE structure which includes a pointer to a static vtbl used for memory management and containing a pointer to the function followed by the captures record. The reason the captures record contains copies is because the DELEGATE may be returned from the function in which case the original values would have gone out of scope. Because the captures record can include pointers to MATRIX and DELEGATE fields, it must have its own specific method to free these in the vtbl, aka a destructor. To avoid a specific method to copy a DELEGATE, instead it includes a ref count.  
+
+The fields in the captures record all have the same size. This conveniently works out on 64-bit systems where sizeof(double) == sizeof(void*). However, to avoid porting problems and to make room for complex numbers in the future, each entry is typed as a union of possible value types.  
+
+The runtime exposes the following helper functions for delegates:  
+*DELEGATE_alloc* - Allocates a new delegate and initializes the data to default values. It will have a ref count of 1 when returned.     
+*DELEGATE_free* - Releases a reference to the delegate. If it is the last reference, it calls the destructor before freeing the memory.  
+*DELEGATE_copy* - Adds a reference to a delegate and returns the same pointer.  
+*DELEGATE_ref_scalar* - Gets a reference to the storage for a scalar field value from the captures record given an ordinal. Generated code uses this to init, get, and free the field.   
+*DELEGATE_ref_matrix* - Gets a reference to the storage for a matrix pointer from the captures record given an ordinal. Generated code uses this to init, get, and free the field.  
+*DELEGATE_ref_delegate* - Gets a reference to the storage a delegate pointer from the captures record given an ordinal. Generated code uses this to init, get, and free the field.  
+
 
 Functions implemented in C and exposed to the calculator that take function pointers as arguments must model these as DELEGATE structs. Inside the implementation, check if the captures pointer is null and invoke the function normally; otherwise, include a void* for the 1st argument and pass the captures pointer.   
 
@@ -320,8 +376,9 @@ The exponent starts with `e` or `E` then an optional sign `-` or `+`, then one o
 *param_list* ::= *param_decl* [ `,` *param_decl* ]*  
 *param_decl* ::= _identifier_ [ *param_type_qualifier* ]  
 *param_type_qualifier* ::= [ `[` `]` ] [ `(` _e_ | *param_list* `)` ]*  
-*block_body* ::= [ *assignment_statement* ( `;` )* ]* *expression*  
-*assignment_statement* ::= _identifier_ `=` *expression*  
+*block_body* ::= [ *assignment_statement* | *function_statement* ]* *expression*  
+*assignment_statement* ::= _identifier_ `=` *expression* ( `;` )*
+*function_statement* ::= `function` _identifier_  [ `[` `]` ] [ `(` _e_ | *param_list* `)` ]*  `(` _e_ | *param_list* `)` *block_expression*  
 *or_expression* ::= [ *or_expression* ( `||` ) ] *and_expression*  
 *and_expression* ::= [ *and_expression* ( `&&` ) ] *cmp_expression*  
 *cmp_expression* ::= [ *cmp_expression* ( `<` | `>` | `<=` | `>=` | `<>` | `==` ) ] *add_expression*  
@@ -360,26 +417,35 @@ _rad(x)_ - Converts _x_ degrees to radians.
 _deg(x)_ - Converts _x_ radians to degrees.  
 _pow(x, y)_ - Raises _x_ to the _y_ power.  
 _logn(x, y)_ - Computes the log of _y_ using base _x_.  
-_det(m)_ - Computes the determinant of matrix _m_.  
-_rows(m)_ - Gets the number of rows in matrix _m_.  
-_cols(m)_ - Gets the number of columns in matrix _m_.  
+_det(m[])_ - Computes the determinant of matrix _m_.  
+_rows(m[])_ - Gets the number of rows in matrix _m_.  
+_cols(m[])_ - Gets the number of columns in matrix _m_.  
+_sum(r[], f(i))_ - Computes the sum of the values returned by _f(i)_ for each integer in range _r_.  
+_product(r[], f(i))_ - Computes the product of the values returned by _f(i)_ for each integer in range _r_.  
+_reduce(m[], f(a,b), def)_ - Computes a scalar reduction of all elements in matrix _m_ by calling _f(a,b)_ with the accumulated value _a_ and the element _b_, starting with default value _def_.  
+_any(m[], f(x))_ - Returns a non-zero value if any element in matrix _m_ causes function _f_ to return a non-zero value with the element as input.  
 
 ## Functions Returning a Matrix
-_inv(m)_ - Computes the inverse of matrix _m_.  
-_transpose(m)_ - Transposes the matrix _m_.  
-_id(x)_ - Creates an identity matrix of _x_ by _x_ dimensions.  
-_row(m, x)_ - Gets the row _x_, numbered starting at 0, of matrix _m_.  
-_col(m, x)_ - Gets the column _x_, numbered starting at 0, of matrix _m_.  
-_zero(r, c)_ - Creates a matrix with zeros for all values with _r_ rows and _c_ columns.  
-_augment(m1, m2)_ - Augments two matrices horizontally.  
-_vaugment(m1, m2)_ - Augments two matrices vertically.  
-_ref(m)_ - Computes row echelon form of matrix _m_ using partial pivoting; pivots are not normalized.  
-_rref(m)_ - Computes reduced row echelon form of matrix _m_.  
-_rswap(m, r1, r2)_ - Swaps row _r1_, numbered starting at 0, with row _r2_ in matrix _m_.  
-_multr(m, r, x)_ - Multiply row _r_, numbered starting at 0, of matrix _m_ with a scalar _x_.  
-_mradd(m, x, r1, r2)_ - Multiply row _r1_, numbered starting at 0, of matrix _m_ by scalar _x_ and add to row _r2_.  
-_rslice(m, r1, r2)_ - Select rows _r1_ through _r2_, numbered starting at 0, from matrix _m_.  
-_cslice(m, c1, c2)_ - Select columns _c1_ through _c2_, numbered starting at 0, from matrix _m_.  
+_inv[](m[])_ - Computes the inverse of matrix _m_.  
+_transpose[](m[])_ - Transposes the matrix _m_.  
+_id[](x)_ - Creates an identity matrix of _x_ by _x_ dimensions.  
+_row[](m[], x)_ - Gets the row _x_, numbered starting at 0, of matrix _m_.  
+_col[](m[], x)_ - Gets the column _x_, numbered starting at 0, of matrix _m_.  
+_zero[](r, c)_ - Creates a matrix with zeros for all values with _r_ rows and _c_ columns.  
+_augment[](m1[], m2[])_ - Augments two matrices horizontally.  
+_vaugment[](m1[], m2[])_ - Augments two matrices vertically.  
+_ref[](m[])_ - Computes row echelon form of matrix _m_ using partial pivoting; pivots are not normalized.  
+_rref[](m[])_ - Computes reduced row echelon form of matrix _m_.  
+_rswap[](m[], r1, r2)_ - Swaps row _r1_, numbered starting at 0, with row _r2_ in matrix _m_.  
+_multr[](m[], r, x)_ - Multiply row _r_, numbered starting at 0, of matrix _m_ with a scalar _x_.  
+_mradd[](m[], x, r1, r2)_ - Multiply row _r1_, numbered starting at 0, of matrix _m_ by scalar _x_ and add to row _r2_.  
+_rslice[](m[], r1, r2)_ - Select rows _r1_ through _r2_, numbered starting at 0, from matrix _m_.  
+_cslice[](m[], c1, c2)_ - Select columns _c1_ through _c2_, numbered starting at 0, from matrix _m_.  
+_rreduce[](m[], f[](a[],b[]), def[])_ - Reduce each row of matrix _m_ by calling _f_ with the accumulated row _a_ and the row _b_, starting with the default row _def_.  
+_creduce[](m[], f[](a[],b[]), def[])_ - Reduce each column of matrix _m_ by calling _f_ with the accumlated column _a_ and the column _b_, starting with the default column _def_.  
+_filter[](m[], f(x))_ - Filter elements of single row matrix _m_, including only elements where _f_ returns a value greater than zero for that element.  NOTE: A result matrix with 0 rows or 0 columns is currently invalid, so this will error.  
+_foreach[](m[], f(x))_ - Maps elements from matrix _m_ to new values returned by function _f_.  
+_for[](r, c, f(i, j))_ - Create a matrix with _r_ rows and _c_ columns with element values returned by function _f_ given row index _i_ and column index _j_.  
 
 # Constants Reference
 _pi_ - π.  

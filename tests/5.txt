@@ -1,0 +1,9 @@
+function rot2d[] (t) {
+    [
+        cos(t), -sin(t), 0;
+        sin(t), cos(t), 0;
+        0, 0, 1
+    ]
+}
+
+rot2d(rad(30)) * [5;5;1]

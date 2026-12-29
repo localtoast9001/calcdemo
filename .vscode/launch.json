@@ -11,8 +11,34 @@
             "cmakeDebugType": "configure",
             "clean": false,
             "configureAll": false
+        },
+        {
+            "name": "Debug calcdemo with LLVM",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/build/clang/calcdemo",
+            "args": [ "~/code/calcdemo/tests/7.txt" ],
+            "cwd": "${workspaceFolder}",
+            "externalConsole": false,
+            "MIMode": "gdb",
+            "preLaunchTask": "CMake: build calcdemo",
+            "environment": [
+                {
+                    "name": "DEBUGINFOD_URLS",
+                    "value": "https://debuginfod.ubuntu.com"
+                }
+            ],
+            "setupCommands": [
+                {
+                    "text": "-interpreter-exec console \"set debuginfod enabled on\""
+                },
+                {
+                    "text": "-interpreter-exec console \"set substitute-path build-llvm/tools/clang/stage2-bins/llvm ${env:HOME}/.cache/calcdemo/llvm-source/llvm\""
+                }
+            ],
+            "sourceFileMap": {
+                "build-llvm/tools/clang/stage2-bins/llvm": "${env:HOME}/.cache/calcdemo/llvm-source/llvm"
+            }
         }
-        
-
     ]
 }

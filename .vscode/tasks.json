@@ -3,6 +3,16 @@
 	"tasks": [
 		{
 			"type": "cmake",
+			"label": "CMake: build calcdemo",
+			"command": "build",
+			"targets": [
+				"calcdemo"
+			],
+			"preset": "clang",
+			"problemMatcher": []
+		},
+		{
+			"type": "cmake",
 			"label": "CMake: clean rebuild",
 			"command": "cleanRebuild",
 			"targets": [

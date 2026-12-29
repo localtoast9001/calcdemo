@@ -1,0 +1,8 @@
+cadd = function(a[], b[]) a + b;
+csub = function(a[], b[]) a - b;
+cmul = function(a[], b[]) [
+    a[0,0] * b[0,0] - a[0,1] * b[0, 1], 
+    a[0,0] * b[0, 1] + a[0,1] * b[0, 0]];
+cfuncsel = function(i) if (i == 0) cadd else if (i == 1) csub else cmul;
+cfunc = cfuncsel(2);
+cfunc([1, 2], [3, 4])

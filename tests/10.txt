@@ -1,0 +1,5 @@
+function msum(m[]) {
+    sum([0, cols(m)-1], function(i) m[0, i])
+}
+
+msum([1, 2, 3, 4])
