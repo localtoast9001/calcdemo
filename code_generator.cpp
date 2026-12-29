@@ -187,7 +187,8 @@ void code_generator::visit_call(call_expression& expr)
     auto& sym = expr.sym_ref();
 
     vector<Value*> args;
-    list<Value*> cleanup;
+    list<Value*> mat_cleanup;
+    list<Value*> del_cleanup;
     for (auto& arg : expr.args())
     {
         auto arg_val = visit_child(*arg);
@@ -196,9 +197,14 @@ void code_generator::visit_call(call_expression& expr)
             return;
         }
 
-        if (arg->result_type() == value_type_primitive::VALUE_TYPE_MATRIX)
+        auto& rt = arg->result_type();
+        if (rt == value_type_primitive::VALUE_TYPE_MATRIX)
         {
-            cleanup.push_back(arg_val);
+            mat_cleanup.push_back(arg_val);
+        }
+        else if (rt == value_type_primitive::VALUE_TYPE_DELEGATE)
+        {
+            del_cleanup.push_back(arg_val);
         }
 
         args.push_back(arg_val);
@@ -273,9 +279,15 @@ void code_generator::visit_call(call_expression& expr)
     }
 
     // delete matrix arguments.
-    for (auto& m : cleanup)
+    for (auto& m : mat_cleanup)
     {
         free_matrix(m);
+    }
+
+    // delegate delegate arguments.
+    for (auto& d : del_cleanup)
+    {
+        free_delegate(d);
     }
 
     // generate error handling if the function can fail.
@@ -1455,10 +1467,34 @@ bool code_generator::generate_function(
         result = func_builder.CreateUIToFP(result, _ctx.get_double_type(), "convert");
     }
 
+    // free locals.
+    for (auto& l : fnb->local_vars())
+    {
+        auto& vt = l.data_type();
+        auto ptr = func_ctx.find_named_value(l.name());
+        if (!ptr)
+        {
+            _ctx.LOG_INTERNAL_ERROR(body->start().location());
+            return false;
+        }
+
+        if (vt == value_type_primitive::VALUE_TYPE_MATRIX)
+        {
+            auto val = func_builder.CreateLoad(_ctx.get_matrix_ptr_type(), ptr, l.name());
+            body_gen.free_matrix(val);
+        }
+        else if (vt == value_type_primitive::VALUE_TYPE_DELEGATE)
+        {
+            auto val = func_builder.CreateLoad(_ctx.get_matrix_ptr_type(), ptr, l.name());
+            body_gen.free_delegate(val);
+        }
+    }
+
     func_builder.CreateRet(result);
 
     if (fail_block)
     {
+        // NOTE: locals are leaked because the memory may not be initialized yet.
         func->insert(func->end(), fail_block);
         func_builder.SetInsertPoint(fail_block);
         Value* err_result = nullptr;
